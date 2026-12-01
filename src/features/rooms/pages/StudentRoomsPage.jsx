@@ -6,10 +6,22 @@ import { useRoomGrid } from '../hooks/useRoomGrid';
 import RoomGridBoard from '../components/RoomGridBoard';
 import StudentRoomSheet from '../components/StudentRoomSheet';
 
+const STAYS_CACHE_KEY = 'iv_cached_stays_v1';
+
+function readCachedStays() {
+  try {
+    const raw = localStorage.getItem(STAYS_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function StudentRoomsPage() {
-  const [stays, setStays] = useState([]);
-  const [staysLoading, setStaysLoading] = useState(true);
-  const [selectedStayId, setSelectedStayId] = useState('');
+  const [stays, setStays] = useState(() => readCachedStays());
+  const [staysLoading, setStaysLoading] = useState(() => readCachedStays().length === 0);
+  const [selectedStayId, setSelectedStayId] = useState(() => readCachedStays()[0]?.id || '');
   const [activeRoom, setActiveRoom] = useState(null);
   const [pendingRoomId, setPendingRoomId] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -20,15 +32,23 @@ export default function StudentRoomsPage() {
       .listStays()
       .then((list) => {
         if (cancelled) return;
-        setStays(list || []);
-        if (list && list.length > 0) {
+        const safeList = list || [];
+        setStays(safeList);
+        try {
+          localStorage.setItem(STAYS_CACHE_KEY, JSON.stringify(safeList));
+        } catch {
+          // Ignore storage quota errors
+        }
+        if (safeList.length > 0) {
           setSelectedStayId((prev) =>
-            prev && list.some((s) => s.id === prev) ? prev : list[0].id
+            prev && safeList.some((s) => s.id === prev) ? prev : safeList[0].id
           );
         }
       })
       .catch((err) => {
-        if (!cancelled) toast.error(err.message || 'Unable to load hotel stays.');
+        if (!cancelled && readCachedStays().length === 0) {
+          toast.error(err.message || 'Unable to load hotel stays.');
+        }
       })
       .finally(() => {
         if (!cancelled) setStaysLoading(false);

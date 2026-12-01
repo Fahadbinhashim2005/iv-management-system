@@ -17,6 +17,8 @@ import {
 import StudentBottomNav from "../components/navigation/StudentBottomNav";
 import MobileSlideDrawer from "../components/navigation/MobileSlideDrawer";
 import EmergencyHelpModal from "../components/common/EmergencyHelpModal";
+import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
+import NotificationInstallPrompt from "../components/common/NotificationInstallPrompt";
 import { useAuth } from "../context/AuthContext";
 import Avatar from "../components/Avatar";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
@@ -339,6 +341,8 @@ function StudentLayoutInner() {
 
         {/* Active Page Content */}
         <main id="main-content" tabIndex={-1} className="min-w-0 px-3 py-5 sm:px-6 sm:py-7 lg:px-10 lg:py-8 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:pb-10 outline-none">
+          <OfflineStatusBanner />
+          <NotificationInstallPrompt />
           <Suspense
             fallback={
               <div className="space-y-4">

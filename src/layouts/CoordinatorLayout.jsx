@@ -21,6 +21,7 @@ import EmergencyHelpModal from "../components/common/EmergencyHelpModal";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../context/AuthContext";
 import AttendanceBanner from "../features/attendance/components/AttendanceBanner";
+import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 
 const navItems = [
@@ -292,6 +293,7 @@ function CoordinatorLayoutInner() {
         </aside>
 
         <main id="main-content" tabIndex={-1} className="min-w-0 px-3 py-5 sm:px-6 sm:py-7 lg:px-10 lg:py-8 pb-28 sm:pb-28 lg:pb-10 outline-none">
+          <OfflineStatusBanner />
           <div className="no-print">
             <AttendanceBanner basePath="/coordinator/attendance" />
           </div>

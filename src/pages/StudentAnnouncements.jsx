@@ -16,6 +16,8 @@ import {
   playSpecialNotificationSound,
   requestBrowserNotificationPermission,
 } from "../features/updates/utils/notificationAlert.jsx";
+import { subscribeToWebPush } from "../utils/pushClient";
+import toast from "react-hot-toast";
 
 const CATEGORY_LABELS = {
   urgent: "Urgent",
@@ -46,6 +48,16 @@ export default function StudentAnnouncements() {
   const handleEnableAlerts = async () => {
     const res = await requestBrowserNotificationPermission();
     setNotifPerm(res);
+    if (res === "granted") {
+      try {
+        const pushRes = await subscribeToWebPush();
+        if (pushRes.subscribed) {
+          toast.success("Background push alerts enabled!");
+        }
+      } catch {
+        // Fallback silently to foreground alerts
+      }
+    }
     await playSpecialNotificationSound("general");
   };
 

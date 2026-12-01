@@ -2,16 +2,38 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from '../../../lib/supabaseClient';
 import { roomsApi } from '../api/roomsApi';
 
+const ROOM_CACHE_PREFIX = 'iv_cached_room_v1_';
+
+function readRoomCache(stayId) {
+  if (!stayId) return null;
+  try {
+    const raw = localStorage.getItem(`${ROOM_CACHE_PREFIX}${stayId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRoomCache(stayId, grid, me) {
+  if (!stayId) return;
+  try {
+    localStorage.setItem(`${ROOM_CACHE_PREFIX}${stayId}`, JSON.stringify({ grid, me }));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 /**
  * Live room grid hook with:
- * - Single initial grid + /me fetch per stay
+ * - Single initial grid + /me fetch per stay (+ offline localStorage cache)
  * - Supabase Realtime subscription on public.rooms filtered by stay_id (patches single tile)
  * - Automatic polling fallback (9s) + full refresh on reconnect & tab visibility
  */
 export function useRoomGrid(stayId) {
-  const [grid, setGrid] = useState(null); // { stay, roomTypes, rooms, myRoomId }
-  const [me, setMe] = useState(null); // { stay, profile, myRoom, roommates, eligibilityByTypeId }
-  const [loading, setLoading] = useState(Boolean(stayId));
+  const initialCache = readRoomCache(stayId);
+  const [grid, setGrid] = useState(initialCache?.grid || null); // { stay, roomTypes, rooms, myRoomId }
+  const [me, setMe] = useState(initialCache?.me || null); // { stay, profile, myRoom, roommates, eligibilityByTypeId }
+  const [loading, setLoading] = useState(Boolean(stayId) && !initialCache?.grid);
   const [error, setError] = useState(null);
   const [connectionState, setConnectionState] = useState('connecting'); // 'live' | 'reconnecting' | 'polling'
 
@@ -26,7 +48,8 @@ export function useRoomGrid(stayId) {
       return;
     }
 
-    if (!silent) setLoading(true);
+    const cached = readRoomCache(stayId);
+    if (!silent && !cached?.grid) setLoading(true);
     try {
       const [gridRes, meRes] = await Promise.all([
         roomsApi.getGrid(stayId),
@@ -35,10 +58,17 @@ export function useRoomGrid(stayId) {
       if (!mountedRef.current) return;
       setGrid(gridRes);
       setMe(meRes);
+      writeRoomCache(stayId, gridRes, meRes);
       setError(null);
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err.message || 'Failed to load room layout.');
+      if (cached?.grid) {
+        setGrid((prev) => prev || cached.grid);
+        setMe((prev) => prev || cached.me);
+        setError(null);
+      } else {
+        setError(err.message || 'Failed to load room layout.');
+      }
     } finally {
       if (mountedRef.current && !silent) setLoading(false);
     }

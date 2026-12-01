@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole, supabaseAdmin } from '../middleware/auth.js';
+import { sendBroadcastAnnouncementPush } from '../services/pushService.js';
 
 const router = Router();
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -206,24 +207,29 @@ router.post('/', requireRole('coordinator', 'admin'), async (req, res) => {
 
     if (error) throw error;
 
+    const responseAnnouncement = {
+      id: data.id,
+      visitId: data.visit_id,
+      title: data.title,
+      content: data.content,
+      instructions: data.instructions || null,
+      category: data.category,
+      isPinned: Boolean(data.is_pinned),
+      locationName: data.location_name || null,
+      locationUrl: data.location_url || null,
+      locationLat: data.location_lat ?? null,
+      locationLng: data.location_lng ?? null,
+      playSound: data.play_sound !== false,
+      author: data.author_name || req.user.name || 'Faculty Coordinator',
+      createdAt: data.created_at,
+    };
+
+    // Fire-and-forget Web Push notification to subscribed students/staff
+    sendBroadcastAnnouncementPush(sb, responseAnnouncement).catch(() => {});
+
     return res.status(201).json({
       ok: true,
-      data: {
-        id: data.id,
-        visitId: data.visit_id,
-        title: data.title,
-        content: data.content,
-        instructions: data.instructions || null,
-        category: data.category,
-        isPinned: Boolean(data.is_pinned),
-        locationName: data.location_name || null,
-        locationUrl: data.location_url || null,
-        locationLat: data.location_lat ?? null,
-        locationLng: data.location_lng ?? null,
-        playSound: data.play_sound !== false,
-        author: data.author_name || req.user.name || 'Faculty Coordinator',
-        createdAt: data.created_at,
-      },
+      data: responseAnnouncement,
     });
   } catch (err) {
     console.error('[Announcements Create Error]:', err);

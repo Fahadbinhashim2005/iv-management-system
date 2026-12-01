@@ -16,6 +16,7 @@ import adminUsersRouter from './routes/adminUsers.js';
 import attendanceRouter from './routes/attendance.js';
 import announcementsRouter from './routes/announcements.js';
 import roomsRouter from './routes/rooms.js';
+import pushRouter from './routes/push.js';
 
 dotenv.config();
 
@@ -638,6 +639,7 @@ export function createApp({ env = process.env } = {}) {
   app.use('/api/admin/users', adminLimiter, requireAuth, requireRole('admin'), adminUsersRouter);
   app.use('/api/attendance', attendanceRouter);
   app.use('/api/announcements', announcementsRouter);
+  app.use('/api/push', pushRouter);
   app.use('/api', roomsRouter);
 
   // ---------------------------------------------------------------------------

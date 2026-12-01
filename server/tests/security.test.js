@@ -240,6 +240,21 @@ describe('P0/P1 Security & Scalability Hardening', () => {
 
       const unauthHelplines = await fetch(`${baseUrl}/api/helplines`);
       assert.equal(unauthHelplines.status, 401);
+
+      const unauthPushKey = await fetch(`${baseUrl}/api/push/vapid-public-key`);
+      assert.equal(unauthPushKey.status, 401);
+
+      const unauthPushSub = await fetch(`${baseUrl}/api/push/subscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: {} }),
+      });
+      assert.equal(unauthPushSub.status, 401);
+
+      const authedPushKey = await fetch(`${baseUrl}/api/push/vapid-public-key`, {
+        headers: { Authorization: `Bearer ${studentToken}` },
+      });
+      assert.equal(authedPushKey.status, 200);
     } finally {
       server.close();
     }

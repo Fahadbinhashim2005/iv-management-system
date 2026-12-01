@@ -4,8 +4,27 @@ import { updatesApi } from '../api/updatesApi';
 import { triggerAnnouncementAlert } from '../utils/notificationAlert.jsx';
 
 const SEEN_STORAGE_KEY = 'iv_seen_announcement_ids';
+const CACHE_STORAGE_KEY = 'iv_cached_announcements_v1';
 
 export const AnnouncementAlertsContext = createContext(null);
+
+function getCachedAnnouncements() {
+  try {
+    const raw = localStorage.getItem(CACHE_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedAnnouncements(list) {
+  try {
+    localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify((list || []).slice(0, 50)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function getStoredSeenIds() {
   try {
@@ -34,8 +53,12 @@ export function useAnnouncementAlerts({
   const shouldPoll = standalone || !sharedCtx;
 
   const navigate = useNavigate();
-  const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(shouldPoll);
+  const [announcements, setAnnouncements] = useState(() =>
+    shouldPoll ? getCachedAnnouncements() : []
+  );
+  const [loading, setLoading] = useState(
+    shouldPoll && getCachedAnnouncements().length === 0
+  );
   const [error, setError] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const mountedRef = useRef(true);
@@ -48,6 +71,7 @@ export function useAnnouncementAlerts({
       if (!mountedRef.current) return;
       const items = Array.isArray(list) ? list : [];
       setAnnouncements(items);
+      saveCachedAnnouncements(items);
       setError(null);
       setLoading(false);
 
@@ -72,7 +96,9 @@ export function useAnnouncementAlerts({
       }
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(err.message || 'Failed to load updates');
+      if (getCachedAnnouncements().length === 0) {
+        setError(err.message || 'Failed to load updates');
+      }
       setLoading(false);
     }
   }, [enableAlerts, navigate, shouldPoll]);
