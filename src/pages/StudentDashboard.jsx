@@ -252,23 +252,6 @@ function StudentDashboard() {
 
       {/* Main Journey Hero Card */}
       <section>
-        <div className="mb-4">
-          <h2 className="text-xl font-bold text-emerald-950">
-            {tripStatus === "upcoming"
-              ? "Upcoming Journey"
-              : tripStatus === "ongoing"
-                ? "Live Journey"
-                : "Journey Completed"}
-          </h2>
-          <p className="mt-1 text-sm text-gray-500">
-            {tripStatus === "upcoming"
-              ? "Your next adventure is getting closer!"
-              : tripStatus === "ongoing"
-                ? "Follow your journey and stay updated in real time."
-                : "Your industrial visit journey has been completed!"}
-          </p>
-        </div>
-
         <div
           className="overflow-hidden rounded-3xl bg-emerald-900 shadow-lg"
           style={{
@@ -451,89 +434,91 @@ function StudentDashboard() {
         </button>
       </section>
 
-      {/* Pre-Departure Readiness Checklist */}
-      <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
-              <Sparkles size={18} />
-            </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-emerald-950 sm:text-base">
-                Pre-Departure Readiness Checklist
-              </h3>
-              <p className="text-xs text-gray-500">
-                Complete every milestone before boarding day ({completedCount}/{readinessItems.length} done).
-              </p>
-            </div>
-          </div>
+              {/* Pre-Departure Readiness Checklist (hidden once 100% completed by the user) */}
+              {completedCount < readinessItems.length && (
+                <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                        <Sparkles size={18} />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-extrabold text-emerald-950 sm:text-base">
+                          Pre-Departure Readiness Checklist
+                        </h3>
+                        <p className="text-xs text-gray-500">
+                          Complete every milestone before boarding day ({completedCount}/{readinessItems.length} done).
+                        </p>
+                      </div>
+                    </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="h-2.5 w-28 overflow-hidden rounded-full bg-gray-100">
-              <div
-                className="h-full rounded-full bg-emerald-600 transition-all duration-500"
-                style={{ width: `${readinessPct}%` }}
-              />
-            </div>
-            <span className="text-xs font-extrabold text-emerald-800">{readinessPct}%</span>
-          </div>
-        </div>
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-2.5 w-28 overflow-hidden rounded-full bg-gray-100">
+                          <div
+                            className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                            style={{ width: `${readinessPct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-extrabold text-emerald-800">{readinessPct}%</span>
+                      </div>
+                    </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {readinessItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigate(item.to)}
-              className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left text-xs transition ${item.done
-                ? "border-emerald-200 bg-emerald-50/50 text-emerald-900"
-                : "border-amber-200 bg-amber-50/50 text-amber-950 hover:bg-amber-50"
-                }`}
-            >
-              <span className="flex items-center gap-2 font-semibold">
-                {item.done ? (
-                  <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
-                ) : (
-                  <Circle size={16} className="shrink-0 text-amber-500" />
-                )}
-                <span>{item.label}</span>
-              </span>
-              {!item.done && (
-                <span className="shrink-0 rounded-lg bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                  {item.actionLabel}
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {readinessItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.to)}
+                className={`flex items-center justify-between gap-2 rounded-2xl border p-3 text-left text-xs transition ${item.done
+                  ? "border-emerald-200 bg-emerald-50/50 text-emerald-900"
+                  : "border-amber-200 bg-amber-50/50 text-amber-950 hover:bg-amber-50"
+                  }`}
+              >
+                <span className="flex items-center gap-2 font-semibold">
+                  {item.done ? (
+                    <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+                  ) : (
+                    <Circle size={16} className="shrink-0 text-amber-500" />
+                  )}
+                  <span>{item.label}</span>
                 </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </section>
+                {!item.done && (
+                  <span className="shrink-0 rounded-lg bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {item.actionLabel}
+                  </span>
+                )}
+              </button>
+            ))}
+                </div>
+        </section>
+      )}
 
-      {/* Coordinator & Support Notice */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
-            <ShieldCheck size={20} />
-          </div>
-          <div>
-            <h5 className="font-bold text-emerald-950">
-              Faculty Coordinators On Duty
-            </h5>
-            <p className="text-xs text-emerald-800">
-              {coordinatorsCopy}
-            </p>
-          </div>
-        </div>
+            {/* Coordinator & Support Notice */}
+            <section className="flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                  <ShieldCheck size={20} />
+                </div>
+                <div>
+                  <h5 className="font-bold text-emerald-950">
+                    Faculty Coordinators On Duty
+                  </h5>
+                  <p className="text-xs text-emerald-800">
+                    {coordinatorsCopy}
+                  </p>
+                </div>
+              </div>
 
-        <button
-          type="button"
-          onClick={() => navigate("/student/announcements")}
-          className="self-start rounded-xl bg-white px-4 py-2 text-xs font-bold text-emerald-800 shadow-sm ring-1 ring-emerald-200 transition hover:bg-emerald-100 sm:self-auto"
-        >
-          View Important Notices
-        </button>
-      </section>
-    </div>
-  );
+              <button
+                type="button"
+                onClick={() => navigate("/student/announcements")}
+                className="self-start rounded-xl bg-white px-4 py-2 text-xs font-bold text-emerald-800 shadow-sm ring-1 ring-emerald-200 transition hover:bg-emerald-100 sm:self-auto"
+              >
+                View Important Notices
+              </button>
+            </section>
+          </div>
+          );
 }
 
-export default StudentDashboard;
+          export default StudentDashboard;
