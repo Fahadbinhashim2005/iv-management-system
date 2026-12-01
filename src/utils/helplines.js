@@ -33,6 +33,7 @@ function mapCoordinatorRows(rows) {
   const mapped = [];
   for (const r of rows || []) {
     if (!r?.full_name) continue;
+    if (String(r.role || "").toLowerCase() === "admin") continue;
     const rawPhone = String(r.phone || r.emergency_phone || "").trim();
     const cleanPhone = normalizePhoneHref(rawPhone);
     mapped.push({
@@ -114,7 +115,7 @@ export async function loadTripHelplines() {
         const { data: profData, error: profErr } = await supabase
           .from("profiles")
           .select("*")
-          .in("role", ["admin", "coordinator"])
+          .eq("role", "coordinator")
           .order("full_name", { ascending: true });
 
         if (!profErr && Array.isArray(profData)) {

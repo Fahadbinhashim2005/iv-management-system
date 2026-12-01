@@ -591,7 +591,7 @@ export function createApp({ env = process.env } = {}) {
       const { data, error } = await sb
         .from('profiles')
         .select('*')
-        .in('role', ['admin', 'coordinator'])
+        .eq('role', 'coordinator')
         .order('full_name', { ascending: true });
 
       if (error) {
@@ -599,16 +599,14 @@ export function createApp({ env = process.env } = {}) {
       }
 
       const rank = (row) => {
-        const r = String(row.role || '').toLowerCase();
         const ct = String(row.coordinator_type || 'faculty').toLowerCase();
-        if (r === 'admin') return 1;
-        if (ct === 'faculty') return 2;
-        return 3;
+        return ct === 'faculty' ? 1 : 2;
       };
 
       const sorted = (data || [])
         .filter((r) => {
           if (!r?.full_name && !r?.name && !r?.email) return false;
+          if (String(r.role || '').toLowerCase() !== 'coordinator') return false;
           const status = String(r.approval_status || 'approved').toLowerCase();
           return status === 'approved' && r.is_active !== false;
         })

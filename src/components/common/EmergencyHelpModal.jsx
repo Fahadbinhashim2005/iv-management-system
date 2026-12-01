@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { PhoneCall, ShieldAlert, X, Building2, Bus, Copy, Stethoscope, Users } from 'lucide-react';
+import { PhoneCall, MessageCircle, ShieldAlert, X, Building2, Bus, Copy, Stethoscope, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
 import { loadTripHelplines } from '../../utils/helplines';
+
+function formatWhatsAppUrl(phone = '') {
+  const digits = String(phone).replace(/\D/g, '');
+  if (!digits) return '';
+  const intl =
+    digits.length === 10
+      ? `91${digits}`
+      : digits.length === 11 && digits.startsWith('0')
+        ? `91${digits.slice(1)}`
+        : digits;
+  return `https://wa.me/${intl}`;
+}
 
 function getHelplineIcon(role = '') {
   const lower = role.toLowerCase();
@@ -195,21 +207,18 @@ export default function EmergencyHelpModal({ isOpen, onClose }) {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(item.display || item.phone);
-                          toast.success(`Copied ${item.fullName || item.person}'s number`);
-                        } catch {
-                          toast.error('Could not copy phone number.');
-                        }
-                      }}
-                      aria-label={`Copy phone number for ${item.person}`}
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl bg-white p-2 text-gray-600 ring-1 ring-gray-200 hover:bg-gray-100 transition"
-                    >
-                      <Copy size={13} />
-                    </button>
+                    {formatWhatsAppUrl(item.phone) && (
+                      <a
+                        href={formatWhatsAppUrl(item.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Message ${item.person} on WhatsApp`}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50 transition active:scale-95"
+                      >
+                        <MessageCircle size={13} />
+                        <span>Message</span>
+                      </a>
+                    )}
                     <a
                       href={`tel:${item.phone}`}
                       className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition active:scale-95"
