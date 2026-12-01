@@ -199,4 +199,46 @@ describe('P0/P1 Security & Scalability Hardening', () => {
     const url = buildQrUrl(undefined, 'v1.a.b.1.sig');
     assert.ok(url.startsWith('https://ivconnect.vercel.app/student/attendance/scan?t='));
   });
+
+  it('POST /api/auth/change-password requires auth and validates password fields', async () => {
+    const app = createApp({ env: { NODE_ENV: 'production', CORS_ORIGIN: 'https://ivconnect.vercel.app' } });
+    const { server, baseUrl } = await startTestServer(app);
+    try {
+      const unauth = await fetch(`${baseUrl}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: 'old-password', newPassword: 'new-password-123' }),
+      });
+      assert.equal(unauth.status, 401);
+
+      const studentToken = issueServerToken({
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        email: 'student@college.edu',
+        role: 'student',
+      });
+
+      const missingCur = await fetch(`${baseUrl}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ newPassword: 'new-password-123' }),
+      });
+      assert.equal(missingCur.status, 400);
+
+      const shortNew = await fetch(`${baseUrl}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ currentPassword: 'old-password', newPassword: 'short' }),
+      });
+      assert.equal(shortNew.status, 400);
+
+      const samePass = await fetch(`${baseUrl}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ currentPassword: 'same-password-123', newPassword: 'same-password-123' }),
+      });
+      assert.equal(samePass.status, 400);
+    } finally {
+      server.close();
+    }
+  });
 });

@@ -501,6 +501,65 @@ export function createApp({ env = process.env } = {}) {
     }
   });
 
+  app.post('/api/auth/change-password', authIpLimiter, requireAuth, async (req, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body || {};
+      if (typeof currentPassword !== 'string' || !currentPassword) {
+        return res.status(400).json({ error: 'Current password is required.' });
+      }
+      if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+        return res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+      }
+      if (newPassword === currentPassword) {
+        return res.status(400).json({ error: 'New password must be different from your current password.' });
+      }
+      if (!supabaseAdmin || !supabasePublic) {
+        return res.status(503).json({ error: 'Authentication service unavailable.' });
+      }
+
+      const email = String(req.user?.email || '').trim().toLowerCase();
+      if (!email) {
+        return res.status(400).json({ error: 'Account email is missing.' });
+      }
+
+      const { data: authCheck, error: checkErr } = await supabasePublic.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+      });
+
+      if (checkErr || !authCheck?.user || authCheck.user.id !== req.user.id) {
+        return res.status(401).json({ error: 'Current password is incorrect.' });
+      }
+
+      const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(req.user.id, {
+        password: newPassword,
+      });
+      if (updateErr) {
+        return res.status(400).json({ error: updateErr.message || 'Failed to update password.' });
+      }
+
+      await supabaseAdmin
+        .from('profiles')
+        .update({ must_change_password: false })
+        .eq('id', req.user.id);
+
+      try {
+        await supabaseAdmin.from('audit_logs').insert({
+          actor_id: req.user.id,
+          action: 'password_changed',
+          target_type: 'profile',
+          target_id: req.user.id,
+        });
+      } catch {
+        // Non-blocking audit log
+      }
+
+      return res.json({ success: true, message: 'Password updated successfully.' });
+    } catch {
+      return res.status(500).json({ error: 'Failed to update password.' });
+    }
+  });
+
   app.get('/api/auth/me', requireAuth, async (req, res) => {
     try {
       const sb = req.supabase || supabaseAdmin;

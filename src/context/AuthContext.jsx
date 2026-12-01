@@ -59,7 +59,7 @@ export function AuthProvider({ children }) {
               approval_status: 'approved',
               is_active: true,
             })
-            .then(() => {});
+            .then(() => { });
         } catch {
           // Ignore non-blocking profile heal failure
         }
@@ -437,70 +437,87 @@ export function AuthProvider({ children }) {
     setAuthError(null);
 
     if (supabase) {
-      await supabase.auth.signOut().catch(() => {});
+      await supabase.auth.signOut().catch(() => { });
     }
   };
 
-  const changePassword = async (newPassword) => {
-    if (!supabase) {
-      setProfile((prev) => (prev ? { ...prev, must_change_password: false } : prev));
-      return { success: true };
-    }
-
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) throw error;
-
-    try {
+    const changePassword = async (newPassword, currentPassword = null) => {
       const token = session?.access_token || localStorage.getItem('iv_auth_token');
-      const apiUrl = import.meta.env.VITE_API_URL
-        ? `${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/api/auth/password-changed`
-        : '/api/auth/password-changed';
+      const apiBase = import.meta.env.VITE_API_URL
+        ? import.meta.env.VITE_API_URL.replace(/\/$/, '')
+        : '';
 
-      await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-    } catch (err) {
-      console.warn('[AuthContext] Backend password-changed notification notice:', err);
+      if (currentPassword !== null && currentPassword !== undefined) {
+        const res = await fetch(`${apiBase}/api/auth/change-password`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to update password.');
+        }
+        setProfile((prev) => (prev ? { ...prev, must_change_password: false } : prev));
+        return { success: true, message: data.message };
+      }
+
+      if (!supabase) {
+        setProfile((prev) => (prev ? { ...prev, must_change_password: false } : prev));
+        return { success: true };
+      }
+
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+
+      try {
+          await fetch(`${apiBase}/api/auth/password-changed`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+          });
+        } catch (err) {
+          console.warn('[AuthContext] Backend password-changed notification notice:', err);
+        }
+
+        setProfile((prev) => (prev ? { ...prev, must_change_password: false } : prev));
+        return { success: true };
+      };
+
+      const refreshProfile = async () => {
+        if (user?.id && supabase) {
+          const refreshed = await loadProfile(user.id, user);
+          if (refreshed) setProfile(refreshed);
+          return refreshed;
+        }
+        return profile;
+      };
+
+      const value = {
+        session,
+        user,
+        profile,
+        loading,
+        authError,
+        setAuthError,
+        login,
+        logout,
+        changePassword,
+        refreshProfile,
+        isConfigured: isSupabaseConfigured,
+      };
+
+      return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
     }
 
-    setProfile((prev) => (prev ? { ...prev, must_change_password: false } : prev));
-    return { success: true };
-  };
-
-  const refreshProfile = async () => {
-    if (user?.id && supabase) {
-      const refreshed = await loadProfile(user.id, user);
-      if (refreshed) setProfile(refreshed);
-      return refreshed;
+    export function useAuth() {
+      const context = useContext(AuthContext);
+      if (!context) {
+        throw new Error('useAuth must be used within an AuthProvider');
+      }
+      return context;
     }
-    return profile;
-  };
-
-  const value = {
-    session,
-    user,
-    profile,
-    loading,
-    authError,
-    setAuthError,
-    login,
-    logout,
-    changePassword,
-    refreshProfile,
-    isConfigured: isSupabaseConfigured,
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-}

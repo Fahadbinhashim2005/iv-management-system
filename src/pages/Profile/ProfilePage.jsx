@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { Loader2, Save, RotateCcw, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useProfile } from "../../hooks/useProfile";
+import { useAuth } from "../../context/AuthContext";
 import ProfileHeader from "./ProfileHeader";
 import AcademicSection from "./AcademicSection";
 import EmergencySection from "./EmergencySection";
 import PreferencesSection from "./PreferencesSection";
+import SecuritySection from "./SecuritySection";
 import AvatarPicker from "./AvatarPicker";
 
 /**
@@ -37,6 +39,7 @@ export default function ProfilePage() {
     reloadProfile,
   } = useProfile();
 
+  const { changePassword } = useAuth();
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   // Warn user if closing tab or navigating away with unsaved changes
@@ -127,7 +130,7 @@ export default function ProfilePage() {
         onChange={handleFieldChange}
       />
 
-        {/* 3 & 4. Emergency / Medical & Food / Notification Preferences */ }
+      {/* 3 & 4. Emergency / Medical & Food / Notification Preferences */}
       {showMedicalAndPrefs && (
         <>
           <EmergencySection
@@ -146,7 +149,10 @@ export default function ProfilePage() {
         </>
       )}
 
-      {/* 5. Sticky Bottom Action Bar (Responsive Mobile & Desktop) */}
+      {/* 5. Account Security & Password (available to every role) */}
+      <SecuritySection onChangePassword={changePassword} />
+
+      {/* 6. Sticky Bottom Action Bar (Responsive Mobile & Desktop) */}
       <div className={`sticky bottom-4 z-30 rounded-2xl bg-white/95 backdrop-blur-md p-4 shadow-xl ring-1 ring-gray-200 transition-all duration-300 ${isDirty ? "translate-y-0 opacity-100" : "opacity-95"
         }`}>
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
