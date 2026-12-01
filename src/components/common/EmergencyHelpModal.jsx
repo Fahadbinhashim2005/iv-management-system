@@ -139,8 +139,13 @@ export default function EmergencyHelpModal({ isOpen, onClose }) {
           </span>
         </a>
 
-        {/* Tour Helplines */}
+        {/* Tour Helplines & Coordinators */}
         <div className="space-y-2.5">
+          {helplines.length > 0 && (
+            <p className="text-[11px] font-black uppercase tracking-wider text-gray-500 px-1">
+              Coordinators &amp; Tour Support ({helplines.length})
+            </p>
+          )}
           {loading ? (
             <div className="rounded-2xl border border-gray-100 bg-gray-50 p-4 text-center text-xs text-gray-600">
               Loading helplines...
@@ -163,8 +168,8 @@ export default function EmergencyHelpModal({ isOpen, onClose }) {
                         <Icon size={17} />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-emerald-950">{item.role}</p>
-                        <p className="truncate text-[11px] text-gray-600">{item.person}</p>
+                        <p className="truncate text-xs font-extrabold text-emerald-950">{item.person}</p>
+                        <p className="truncate text-[11px] font-medium text-gray-500">{item.role}</p>
                       </div>
                     </div>
                     <span className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-500 ring-1 ring-gray-200">
@@ -175,24 +180,45 @@ export default function EmergencyHelpModal({ isOpen, onClose }) {
               }
 
               return (
-                <a
+                <div
                   key={item.id || `${item.role}-${item.phone}`}
-                  href={`tel:${item.phone}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-gray-50 p-3 hover:bg-emerald-50/50 transition"
+                  className="flex items-center justify-between gap-2.5 rounded-2xl border border-gray-100 bg-gray-50 p-3 hover:bg-emerald-50/40 transition"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone}`}>
                       <Icon size={17} />
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-extrabold text-emerald-950">{item.role}</p>
-                      <p className="truncate text-[11px] text-gray-600">{item.person}</p>
+                      <p className="truncate text-xs font-extrabold text-emerald-950">{item.person}</p>
+                      <p className="truncate text-[11px] font-medium text-gray-500">{item.role}</p>
+                      <p className="truncate text-[11px] font-bold text-emerald-800">{item.display || item.phone}</p>
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-xl bg-white px-3 py-1.5 text-[11px] font-bold text-emerald-800 ring-1 ring-gray-200">
-                    {item.display || item.phone}
-                  </span>
-                </a>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(item.display || item.phone);
+                          toast.success(`Copied ${item.fullName || item.person}'s number`);
+                        } catch {
+                          toast.error('Could not copy phone number.');
+                        }
+                      }}
+                      aria-label={`Copy phone number for ${item.person}`}
+                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-xl bg-white p-2 text-gray-600 ring-1 ring-gray-200 hover:bg-gray-100 transition"
+                    >
+                      <Copy size={13} />
+                    </button>
+                    <a
+                      href={`tel:${item.phone}`}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-800 transition active:scale-95"
+                    >
+                      <PhoneCall size={13} />
+                      <span>Call</span>
+                    </a>
+                  </div>
+                </div>
               );
             })
           )}

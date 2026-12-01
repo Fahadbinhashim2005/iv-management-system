@@ -580,6 +580,45 @@ export function createApp({ env = process.env } = {}) {
   });
 
   // ---------------------------------------------------------------------------
+  // Trip Helplines & Coordinator Contacts (Authenticated Participants)
+  // ---------------------------------------------------------------------------
+  app.get('/api/helplines', requireAuth, async (req, res) => {
+    try {
+      const sb = supabaseAdmin || req.supabase;
+      if (!sb) {
+        return res.status(503).json({ error: 'Database unavailable.' });
+      }
+      const { data, error } = await sb
+        .from('profiles')
+        .select('id, full_name, role, coordinator_type, department, phone, emergency_phone')
+        .in('role', ['admin', 'coordinator'])
+        .eq('approval_status', 'approved')
+        .neq('is_active', false)
+        .order('full_name', { ascending: true });
+
+      if (error) {
+        return res.status(500).json({ error: 'Failed to load coordinator contacts.' });
+      }
+
+      const rank = (row) => {
+        const r = String(row.role || '').toLowerCase();
+        const ct = String(row.coordinator_type || 'faculty').toLowerCase();
+        if (r === 'admin') return 1;
+        if (ct === 'faculty') return 2;
+        return 3;
+      };
+
+      const sorted = (data || [])
+        .filter((r) => r.full_name)
+        .sort((a, b) => rank(a) - rank(b) || String(a.full_name).localeCompare(String(b.full_name)));
+
+      return res.json({ success: true, helplines: sorted });
+    } catch {
+      return res.status(500).json({ error: 'Failed to load helplines.' });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // Modular API Routers
   // ---------------------------------------------------------------------------
   app.use('/api/admin/users', adminLimiter, requireAuth, requireRole('admin'), adminUsersRouter);

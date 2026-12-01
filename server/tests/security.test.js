@@ -237,6 +237,9 @@ describe('P0/P1 Security & Scalability Hardening', () => {
         body: JSON.stringify({ currentPassword: 'same-password-123', newPassword: 'same-password-123' }),
       });
       assert.equal(samePass.status, 400);
+
+      const unauthHelplines = await fetch(`${baseUrl}/api/helplines`);
+      assert.equal(unauthHelplines.status, 401);
     } finally {
       server.close();
     }

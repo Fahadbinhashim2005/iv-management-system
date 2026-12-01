@@ -13,12 +13,64 @@ function normalizePhoneHref(phone) {
   return String(phone || "").replace(/[^\d+]/g, "");
 }
 
+async function getAuthToken() {
+  if (isSupabaseConfigured && supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) return data.session.access_token;
+    } catch {
+      // Ignore session read failure
+    }
+  }
+  try {
+    return localStorage.getItem("iv_auth_token") || "";
+  } catch {
+    return "";
+  }
+}
+
+function mapCoordinatorRows(rows) {
+  const mapped = [];
+  for (const r of rows || []) {
+    if (!r?.full_name) continue;
+    const rawPhone = String(r.phone || r.emergency_phone || "").trim();
+    const cleanPhone = normalizePhoneHref(rawPhone);
+    mapped.push({
+      id: r.id,
+      role: getRoleTitle(r),
+      person: r.department ? `${r.full_name} (${r.department})` : r.full_name,
+      fullName: r.full_name,
+      phone: cleanPhone,
+      display: rawPhone,
+      department: r.department || "",
+      rawRole: String(r.role || "").toLowerCase(),
+      coordinatorType: String(r.coordinator_type || "faculty").toLowerCase(),
+      isDynamic: true,
+    });
+  }
+  return mapped;
+}
+
 /**
- * Fetches registered Chief Faculty, Faculty, and Student Coordinators from Supabase
- * (via get_trip_helplines RPC with fallback to profiles query for staff) and merges
- * them with static tripConfig.helplines without duplicates.
+ * Fetches registered Chief Faculty, Faculty, and Student Coordinators from
+ * GET /api/helplines (with fallback to get_trip_helplines RPC / profiles query)
+ * and merges them with static tripConfig.coordinators & tripConfig.helplines.
  */
 export async function loadTripHelplines() {
+  const staticCoordinators = (tripConfig.coordinators || []).map((c, idx) => {
+    const rawPhone = String(c.phone || "").trim();
+    return {
+      id: `cfg-coord-${idx}-${c.name || "coord"}`,
+      role: c.role || "Faculty Coordinator",
+      person: c.department ? `${c.name} (${c.department})` : c.name || "Coordinator",
+      fullName: c.name || "Coordinator",
+      phone: normalizePhoneHref(rawPhone),
+      display: rawPhone,
+      department: c.department || "",
+      isDynamic: false,
+    };
+  });
+
   const staticList = (tripConfig.helplines || []).map((h) => ({
     id: `cfg-${h.role}-${h.phone}`,
     role: h.role,
@@ -29,9 +81,31 @@ export async function loadTripHelplines() {
     isDynamic: false,
   }));
 
-  const dynamicList = [];
+  let dynamicList = [];
 
-  if (isSupabaseConfigured && supabase) {
+  // 1. Primary: authenticated backend API (works for all roles & bypasses student RLS limits)
+  try {
+    const token = await getAuthToken();
+    const apiBase = import.meta.env.VITE_API_URL
+      ? import.meta.env.VITE_API_URL.replace(/\/$/, "")
+      : "";
+    if (token) {
+      const res = await fetch(`${apiBase}/api/helplines`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (Array.isArray(json?.helplines)) {
+          dynamicList = mapCoordinatorRows(json.helplines);
+        }
+      }
+    }
+  } catch {
+    // Fall through to Supabase RPC fallback
+  }
+
+  // 2. Fallback: Supabase RPC / profiles query
+  if (dynamicList.length === 0 && isSupabaseConfigured && supabase) {
     try {
       const { data: rpcData, error: rpcErr } = await supabase.rpc("get_trip_helplines");
       let rows = !rpcErr && Array.isArray(rpcData) ? rpcData : null;
@@ -39,7 +113,7 @@ export async function loadTripHelplines() {
       if (!rows) {
         const { data: profData, error: profErr } = await supabase
           .from("profiles")
-          .select("id, full_name, role, coordinator_type, department, phone")
+          .select("id, full_name, role, coordinator_type, department, phone, emergency_phone")
           .in("role", ["admin", "coordinator"])
           .eq("approval_status", "approved")
           .order("full_name", { ascending: true });
@@ -50,33 +124,18 @@ export async function loadTripHelplines() {
       }
 
       if (Array.isArray(rows)) {
-        for (const r of rows) {
-          if (!r?.full_name) continue;
-          const cleanPhone = normalizePhoneHref(r.phone);
-          dynamicList.push({
-            id: r.id,
-            role: getRoleTitle(r),
-            person: r.department ? `${r.full_name} (${r.department})` : r.full_name,
-            fullName: r.full_name,
-            phone: cleanPhone,
-            display: r.phone || "",
-            department: r.department || "",
-            rawRole: String(r.role || "").toLowerCase(),
-            coordinatorType: String(r.coordinator_type || "faculty").toLowerCase(),
-            isDynamic: true,
-          });
-        }
+        dynamicList = mapCoordinatorRows(rows);
       }
     } catch {
-      // Non-blocking fallback to static tripConfig.helplines
+      // Non-blocking fallback to static tripConfig lists
     }
   }
 
   // Merge without duplicates by normalized phone or person name
   const seen = new Set();
   const merged = [];
-  for (const item of [...dynamicList, ...staticList]) {
-    const key = item.phone || item.person.toLowerCase();
+  for (const item of [...dynamicList, ...staticCoordinators, ...staticList]) {
+    const key = item.phone || (item.fullName || item.person || "").toLowerCase();
     if (!key || seen.has(key)) continue;
     seen.add(key);
     merged.push(item);
