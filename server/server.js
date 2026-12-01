@@ -590,10 +590,8 @@ export function createApp({ env = process.env } = {}) {
       }
       const { data, error } = await sb
         .from('profiles')
-        .select('id, full_name, role, coordinator_type, department, phone, emergency_phone')
+        .select('id, full_name, role, coordinator_type, department, phone, emergency_phone, approval_status, is_active')
         .in('role', ['admin', 'coordinator'])
-        .eq('approval_status', 'approved')
-        .neq('is_active', false)
         .order('full_name', { ascending: true });
 
       if (error) {
@@ -609,7 +607,11 @@ export function createApp({ env = process.env } = {}) {
       };
 
       const sorted = (data || [])
-        .filter((r) => r.full_name)
+        .filter((r) => {
+          if (!r?.full_name) return false;
+          const status = String(r.approval_status || 'approved').toLowerCase();
+          return status === 'approved' && r.is_active !== false;
+        })
         .sort((a, b) => rank(a) - rank(b) || String(a.full_name).localeCompare(String(b.full_name)));
 
       return res.json({ success: true, helplines: sorted });
