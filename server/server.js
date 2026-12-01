@@ -590,7 +590,7 @@ export function createApp({ env = process.env } = {}) {
       }
       const { data, error } = await sb
         .from('profiles')
-        .select('id, full_name, role, coordinator_type, department, phone, emergency_phone, approval_status, is_active')
+        .select('*')
         .in('role', ['admin', 'coordinator'])
         .order('full_name', { ascending: true });
 
@@ -608,11 +608,25 @@ export function createApp({ env = process.env } = {}) {
 
       const sorted = (data || [])
         .filter((r) => {
-          if (!r?.full_name) return false;
+          if (!r?.full_name && !r?.name && !r?.email) return false;
           const status = String(r.approval_status || 'approved').toLowerCase();
           return status === 'approved' && r.is_active !== false;
         })
-        .sort((a, b) => rank(a) - rank(b) || String(a.full_name).localeCompare(String(b.full_name)));
+        .sort((a, b) =>
+          rank(a) - rank(b) ||
+          String(a.full_name || a.name || a.email).localeCompare(
+            String(b.full_name || b.name || b.email)
+          )
+        )
+        .map((r) => ({
+          id: r.id,
+          full_name: r.full_name || r.name || r.email,
+          role: r.role,
+          coordinator_type: r.coordinator_type || 'faculty',
+          department: r.department || '',
+          phone: r.phone || '',
+          emergency_phone: r.emergency_phone || '',
+        }));
 
       return res.json({ success: true, helplines: sorted });
     } catch {

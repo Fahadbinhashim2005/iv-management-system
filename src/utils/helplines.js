@@ -113,13 +113,16 @@ export async function loadTripHelplines() {
       if (!rows) {
         const { data: profData, error: profErr } = await supabase
           .from("profiles")
-          .select("id, full_name, role, coordinator_type, department, phone, emergency_phone")
+          .select("*")
           .in("role", ["admin", "coordinator"])
-          .eq("approval_status", "approved")
           .order("full_name", { ascending: true });
 
         if (!profErr && Array.isArray(profData)) {
-          rows = profData;
+          rows = profData.filter(
+            (r) =>
+              String(r.approval_status || "approved").toLowerCase() === "approved" &&
+              r.is_active !== false
+          );
         }
       }
 
