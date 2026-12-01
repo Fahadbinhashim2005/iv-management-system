@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
-import { db } from '../db.js';
 
 dotenv.config();
 
@@ -80,14 +79,16 @@ export function getSupabaseForRequest(token) {
   });
 }
 
-// HMAC-signed server session tokens (for fallback/admin login when Supabase Auth isn't used)
-const TOKEN_SECRET =
-  process.env.JWT_SECRET ||
-  serviceRoleKey ||
-  anonKey ||
-  'iv-connect-server-signing-key';
+// HMAC-signed server session tokens (requires dedicated JWT_SECRET; no guessable fallbacks)
+function getTokenSecret() {
+  return process.env.JWT_SECRET || '';
+}
 
 export function issueServerToken(user) {
+  const secret = getTokenSecret();
+  if (!secret) {
+    throw new Error('JWT_SECRET is required to issue server tokens.');
+  }
   const payload = {
     id: user.id,
     email: user.email,
@@ -98,16 +99,17 @@ export function issueServerToken(user) {
     exp: Date.now() + 24 * 60 * 60 * 1000, // 24 hours
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   return `ivsrv.${encoded}.${sig}`;
 }
 
 export function verifyServerToken(token) {
-  if (!token || typeof token !== 'string' || !token.startsWith('ivsrv.')) return null;
+  const secret = getTokenSecret();
+  if (!secret || !token || typeof token !== 'string' || !token.startsWith('ivsrv.')) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const [, encoded, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', TOKEN_SECRET).update(encoded).digest('base64url');
+  const expectedSig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
@@ -150,22 +152,9 @@ export async function requireAuth(req, res, next) {
       return next();
     }
 
-    // 2. Pure In-Memory Mode (no Supabase env configured)
+    // 2. Supabase must be configured for Supabase JWT auth (no in-memory user-id bypass)
     if (!isSupabaseConfiguredOnServer) {
-      const foundInDb = db.users.find((u) => `token_${u.id}` === token || u.id === token);
-      if (!foundInDb) {
-        return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
-      }
-      req.user = {
-        id: foundInDb.id,
-        email: foundInDb.email,
-        name: foundInDb.full_name || foundInDb.name || 'User',
-        role: String(foundInDb.role || 'student').toLowerCase(),
-        approval_status: foundInDb.approval_status || 'approved',
-        must_change_password: false,
-        is_active: foundInDb.is_active !== false,
-      };
-      return next();
+      return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
     }
 
     // 3. Verify token with Supabase Auth

@@ -10,7 +10,8 @@
     "seed": "node server/scripts/seed.js --reset",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test server/tests/*.test.js src/features/itinerary/lib/*.test.js"
   },
   "dependencies": {
     "@dicebear/collection": "^9.4.2",

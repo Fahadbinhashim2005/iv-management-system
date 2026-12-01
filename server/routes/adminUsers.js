@@ -5,7 +5,6 @@ import {
   supabasePublic,
   isSupabaseConfiguredOnServer,
 } from '../middleware/auth.js';
-import { db } from '../db.js';
 
 const router = Router();
 
@@ -64,15 +63,7 @@ router.get('/requests', async (req, res) => {
     const { role } = req.query;
     const sb = req.supabase || supabaseAdmin;
 
-    if (!isSupabaseConfiguredOnServer) {
-      let pending = db.users.filter((u) => u.approval_status === 'pending');
-      if (role) {
-        pending = pending.filter((r) => r.role?.toLowerCase() === role.toLowerCase());
-      }
-      return res.json({ success: true, count: pending.length, requests: pending });
-    }
-
-    if (!sb) {
+    if (!isSupabaseConfiguredOnServer || !sb) {
       return res.status(503).json({ error: 'Database client unavailable for pending requests.' });
     }
 
@@ -116,16 +107,8 @@ router.post('/requests/:id/approve', async (req, res) => {
     const { email } = req.body || {};
     const sb = req.supabase || supabaseAdmin;
 
-    if (!isSupabaseConfiguredOnServer) {
-      const memUser = db.users.find((u) => u.id === id || (email && u.email?.toLowerCase() === email.toLowerCase()));
-      if (!memUser) return res.status(404).json({ error: 'User request not found.' });
-      memUser.approval_status = 'approved';
-      memUser.is_active = true;
-      return res.json({ success: true, message: 'Account approved successfully.', user: memUser });
-    }
-
-    if (!sb) {
-      return res.status(403).json({
+    if (!isSupabaseConfiguredOnServer || !sb) {
+      return res.status(503).json({
         error: 'Cannot approve in Supabase: Missing admin Supabase session or SUPABASE_SERVICE_ROLE_KEY.',
       });
     }
@@ -194,16 +177,8 @@ router.post('/requests/:id/reject', async (req, res) => {
     const { email } = req.body || {};
     const sb = req.supabase || supabaseAdmin;
 
-    if (!isSupabaseConfiguredOnServer) {
-      const memUser = db.users.find((u) => u.id === id || (email && u.email?.toLowerCase() === email.toLowerCase()));
-      if (!memUser) return res.status(404).json({ error: 'User request not found.' });
-      memUser.approval_status = 'rejected';
-      memUser.is_active = false;
-      return res.json({ success: true, message: 'Access request declined.', user: memUser });
-    }
-
-    if (!sb) {
-      return res.status(403).json({
+    if (!isSupabaseConfiguredOnServer || !sb) {
+      return res.status(503).json({
         error: 'Cannot decline in Supabase: Missing admin Supabase session or SUPABASE_SERVICE_ROLE_KEY.',
       });
     }
@@ -389,31 +364,10 @@ router.post('/', async (req, res) => {
         : null;
     const userPassword = password && password.length >= 6 ? password : generateSecurePassword(12);
 
-    if (!isSupabaseConfiguredOnServer) {
-      const newUser = {
-        id: `usr_${Date.now()}`,
-        email: email.trim().toLowerCase(),
-        name: full_name.trim(),
-        full_name: full_name.trim(),
-        role: normalizedRole,
-        coordinator_type: normalizedCoordType,
-        gender: normalizedGender,
-        phone: phone || null,
-        roll_no: details?.roll_no || null,
-        department: details?.department || 'Computer Science & Engineering',
-        approval_status: 'approved',
-        is_active: true,
-        password: userPassword,
-        created_at: new Date().toISOString(),
-      };
-      db.users.push(newUser);
-      return res.status(201).json({
-        success: true,
-        user: { ...newUser, initial_password: userPassword },
-      });
-    }
-
     const sb = req.supabase || supabaseAdmin;
+    if (!isSupabaseConfiguredOnServer || !sb) {
+      return res.status(503).json({ error: 'Database client unavailable.' });
+    }
     const created = await provisionSupabaseUser(sb, {
       email,
       password: userPassword,
@@ -444,39 +398,24 @@ router.post('/bulk', async (req, res) => {
     }
 
     const sb = req.supabase || supabaseAdmin;
+    if (!isSupabaseConfiguredOnServer || !sb) {
+      return res.status(503).json({ error: 'Database client unavailable.' });
+    }
     const createdUsers = [];
     const errors = [];
 
     for (const row of users) {
       try {
-        if (!isSupabaseConfiguredOnServer) {
-          const pw = row.temporary_password || generateSecurePassword(12);
-          const created = {
-            id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            email: row.email.trim().toLowerCase(),
-            full_name: row.full_name.trim(),
-            roll_no: row.roll_no || null,
-            department: row.department || 'Computer Science & Engineering',
-            role: 'student',
-            approval_status: 'approved',
-            is_active: true,
-            password: pw,
-            temporary_password: pw,
-          };
-          db.users.push(created);
-          createdUsers.push(created);
-        } else {
-          const pw = row.temporary_password || generateSecurePassword(12);
-          const created = await provisionSupabaseUser(sb, {
-            ...row,
-            password: pw,
-            role: 'student',
-          });
-          createdUsers.push({
-            ...created,
-            temporary_password: pw,
-          });
-        }
+        const pw = row.temporary_password || generateSecurePassword(12);
+        const created = await provisionSupabaseUser(sb, {
+          ...row,
+          password: pw,
+          role: 'student',
+        });
+        createdUsers.push({
+          ...created,
+          temporary_password: pw,
+        });
       } catch (rowErr) {
         errors.push({ email: row.email, error: rowErr.message });
       }
@@ -500,7 +439,6 @@ router.post('/bulk', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const sb = req.supabase || supabaseAdmin;
     const updates = { ...(req.body || {}) };
     if ('gender' in updates) {
       updates.gender = normalizeGender(updates.gender);
@@ -509,13 +447,17 @@ router.patch('/:id', async (req, res) => {
       updates.coordinator_type = normalizeCoordinatorType(updates.coordinator_type);
     }
 
-    if (!isSupabaseConfiguredOnServer) {
-      const memUser = db.users.find((u) => u.id === id);
-      if (memUser) Object.assign(memUser, updates);
-      return res.json({ success: true, message: 'User updated successfully.' });
+    const sb = req.supabase || supabaseAdmin;
+    if (!isSupabaseConfiguredOnServer || !sb) {
+      return res.status(503).json({ error: 'Database client unavailable.' });
     }
 
-    const { error } = await sb.from('profiles').update(updates).eq('id', id);
+    let { error } = await sb.from('profiles').update(updates).eq('id', id);
+    if (error && String(error.message || '').includes('coordinator_type')) {
+      const rest = { ...updates };
+      delete rest.coordinator_type;
+      ({ error } = await sb.from('profiles').update(rest).eq('id', id));
+    }
     if (error) {
       return res.status(400).json({ error: error.message });
     }
@@ -535,17 +477,13 @@ router.post('/:id/reset-password', async (req, res) => {
     const newPassword =
       req.body.password && req.body.password.length >= 6 ? req.body.password : generateSecurePassword(12);
 
-    if (supabaseAdmin) {
-      const { error } = await supabaseAdmin.auth.admin.updateUserById(id, { password: newPassword });
-      if (error) return res.status(400).json({ error: error.message });
-    } else if (!isSupabaseConfiguredOnServer) {
-      const memUser = db.users.find((u) => u.id === id);
-      if (memUser) memUser.password = newPassword;
-    } else {
-      return res.status(403).json({
+    if (!supabaseAdmin) {
+      return res.status(503).json({
         error: 'Password reset requires SUPABASE_SERVICE_ROLE_KEY to be configured on Railway.',
       });
     }
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(id, { password: newPassword });
+    if (error) return res.status(400).json({ error: error.message });
 
     res.json({
       success: true,
@@ -564,11 +502,8 @@ router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const sb = req.supabase || supabaseAdmin;
-
-    if (!isSupabaseConfiguredOnServer) {
-      const idx = db.users.findIndex((u) => u.id === id);
-      if (idx !== -1) db.users.splice(idx, 1);
-      return res.json({ success: true, message: 'User deleted successfully.' });
+    if (!isSupabaseConfiguredOnServer || !sb) {
+      return res.status(503).json({ error: 'Database client unavailable.' });
     }
 
     if (supabaseAdmin) {

@@ -121,6 +121,6 @@ export function verifyAttendanceToken({
  * Build the full URL encoded inside the QR code.
  */
 export function buildQrUrl(appPublicUrl, token) {
-  const base = (appPublicUrl || 'https://iv-management-system.vercel.app').replace(/\/+$/, '');
+  const base = (appPublicUrl || 'https://ivconnect.vercel.app').replace(/\/+$/, '');
   return `${base}/student/attendance/scan?t=${encodeURIComponent(token)}`;
 }

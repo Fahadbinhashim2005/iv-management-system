@@ -367,10 +367,10 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // 3. Offline Dev Mode Fallbacks (ONLY when Supabase isn't configured)
+    // 3. Offline Dev Mode Fallbacks (ONLY when Supabase isn't configured and explicit dev env password set)
     if (!isSupabaseConfigured) {
-      const adminPassword = import.meta.env.VITE_ADMIN_FALLBACK_PASSWORD || 'Admin@IV2026!';
-      if (cleanEmail === 'admin@college.edu' && password === adminPassword) {
+      const adminPassword = import.meta.env.VITE_ADMIN_FALLBACK_PASSWORD || '';
+      if (adminPassword && cleanEmail === 'admin@college.edu' && password === adminPassword) {
         const adminProfile = {
           id: 'usr_admin_01',
           email: 'admin@college.edu',
