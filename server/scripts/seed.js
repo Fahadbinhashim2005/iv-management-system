@@ -4,13 +4,15 @@ import path from 'node:path';
 import { supabaseAdmin, isSupabaseAdminConfigured } from '../middleware/auth.js';
 
 // Seed ONLY the Chief Administrator. Students and coordinators request access from the Login page!
+const ADMIN_INITIAL_PASSWORD = String(process.env.ADMIN_INITIAL_PASSWORD || '').trim();
+
 const SEED_PEOPLE = [
   {
     role: 'admin',
     full_name: 'Chief Administrator',
     email: 'admin@college.edu',
     phone: '+91 94471 00001',
-    password: process.env.ADMIN_INITIAL_PASSWORD || 'Admin@IV2026!',
+    password: ADMIN_INITIAL_PASSWORD,
     details: {},
   },
 ];
@@ -38,6 +40,10 @@ async function wipeAllAuthUsers() {
 }
 
 async function main() {
+  if (!ADMIN_INITIAL_PASSWORD) {
+    console.error('[Seed] Error: ADMIN_INITIAL_PASSWORD must be configured in your .env file. Refusing to seed.');
+    process.exit(1);
+  }
   if (!isSupabaseAdminConfigured || !supabaseAdmin) {
     console.error('[Seed] Error: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured in your .env file.');
     process.exit(1);
