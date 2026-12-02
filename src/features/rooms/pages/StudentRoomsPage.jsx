@@ -130,8 +130,8 @@ export default function StudentRoomsPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
             Stay &amp; Room Allocation
           </p>
@@ -143,7 +143,7 @@ export default function StudentRoomsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           {stays.length > 1 && (
             <select
               value={selectedStayId}
@@ -160,9 +160,11 @@ export default function StudentRoomsPage() {
           <button
             type="button"
             onClick={() => refresh()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
+            aria-label="Refresh rooms"
+            title="Refresh rooms"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-2xs hover:bg-gray-50 active:scale-95 transition"
           >
-            <RefreshCw size={13} /> Refresh
+            <RefreshCw size={16} />
           </button>
         </div>
       </div>

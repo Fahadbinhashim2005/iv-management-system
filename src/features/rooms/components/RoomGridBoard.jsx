@@ -3,23 +3,19 @@ import { Link } from 'react-router-dom';
 import {
   BedDouble,
   CheckCircle2,
-  Clock,
   Lock,
   Ban,
-  Wifi,
-  WifiOff,
   AlertTriangle,
   Users,
   Search,
 } from 'lucide-react';
 import RoomTile from './RoomTile';
-import { checkClientEligibility, getWindowBannerState } from '../utils/eligibility';
+import { checkClientEligibility } from '../utils/eligibility';
 
 export default function RoomGridBoard({
   grid,
   me,
   isStaffMode = false,
-  connectionState = 'live',
   pendingRoomId = null,
   bulkSelectMode = false,
   selectedRoomIds = [],
@@ -35,8 +31,6 @@ export default function RoomGridBoard({
   const profile = me?.profile;
   const myRoom = me?.myRoom || rooms.find((r) => r.is_mine) || null;
   const roommates = me?.roommates || [];
-
-  const banner = useMemo(() => getWindowBannerState(stay), [stay]);
 
   const missingGenderWarning =
     !isStaffMode &&
@@ -123,47 +117,6 @@ export default function RoomGridBoard({
           </span>
         </div>
       )}
-
-      {/* Window Status Banner + Connection Chip */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div
-          className={`flex items-center gap-2 rounded-2xl border px-3.5 py-2.5 text-xs font-bold flex-1 ${
-            banner.tone === 'emerald'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : banner.tone === 'amber'
-                ? 'border-amber-200 bg-amber-50 text-amber-900'
-                : banner.tone === 'red'
-                  ? 'border-red-200 bg-red-50 text-red-900'
-                  : 'border-gray-200 bg-gray-50 text-gray-700'
-          }`}
-        >
-          <Clock size={15} className="shrink-0" />
-          <span>{banner.label}</span>
-        </div>
-
-        <div
-          className={`inline-flex items-center gap-1.5 self-start sm:self-auto rounded-full px-3 py-1.5 text-[11px] font-bold border ${
-            connectionState === 'live'
-              ? 'border-emerald-200 bg-white text-emerald-700'
-              : connectionState === 'reconnecting'
-                ? 'border-amber-300 bg-amber-50 text-amber-800'
-                : 'border-gray-200 bg-white text-gray-600'
-          }`}
-        >
-          {connectionState === 'reconnecting' ? (
-            <WifiOff size={13} className="animate-pulse" />
-          ) : (
-            <Wifi size={13} />
-          )}
-          <span>
-            {connectionState === 'live'
-              ? 'Live sync'
-              : connectionState === 'reconnecting'
-                ? 'Reconnecting…'
-                : 'Auto-refresh'}
-          </span>
-        </div>
-      </div>
 
       {/* Missing Gender Warning */}
       {missingGenderWarning && (
