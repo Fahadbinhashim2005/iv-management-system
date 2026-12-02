@@ -91,12 +91,14 @@ export default function StudentAnnouncements() {
                       type="button"
                       aria-pressed={filter === tag.value}
                       onClick={() => setFilter(tag.value)}
-                            ? "bg-emerald-600 text-white shadow-sm"
-                            : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-700"
-                          }`}
-              >
-                {tag.label} ({count})
-              </button>
+                      className={`shrink-0 whitespace-nowrap min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                        filter === tag.value
+                          ? "bg-emerald-600 text-white shadow-sm"
+                          : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-700"
+                      }`}
+                    >
+                      {tag.label} ({count})
+                    </button>
             );
           })}
         </div>

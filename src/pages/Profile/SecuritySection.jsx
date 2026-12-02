@@ -17,7 +17,7 @@ import {
  * their account password from their Profile page after verifying their current
  * password.
  */
-export default function SecuritySection({ onChangePassword }) {
+export default function SecuritySection({ onChangePassword, embedded = false }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -68,22 +68,23 @@ export default function SecuritySection({ onChangePassword }) {
     }
   };
 
-  return (
-    <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-5">
-      {/* Section Header */}
-      <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800 shadow-inner">
-          <LockKeyhole size={18} />
+  const body = (
+    <>
+      {!embedded && (
+        <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800 shadow-inner">
+            <LockKeyhole size={18} />
+          </div>
+          <div>
+            <h3 className="font-extrabold text-base text-emerald-950">
+              Account Security &amp; Password
+            </h3>
+            <p className="text-xs text-gray-500">
+              Update your sign-in password anytime. Requires your current password.
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className="font-extrabold text-base text-emerald-950">
-            Account Security &amp; Password
-          </h3>
-          <p className="text-xs text-gray-500">
-            Update your sign-in password anytime. Requires your current password.
-          </p>
-        </div>
-      </div>
+      )}
 
       {errorMsg && (
         <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
@@ -215,6 +216,13 @@ export default function SecuritySection({ onChangePassword }) {
           </button>
         </div>
       </form>
+    </>
+  );
+
+  if (embedded) return body;
+  return (
+    <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-5">
+      {body}
     </div>
   );
 }

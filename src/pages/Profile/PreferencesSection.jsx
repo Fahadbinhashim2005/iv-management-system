@@ -16,25 +16,26 @@ const DIETARY_OPTIONS = [
  * 2. Dietary preferences (catered by trip hotels)
  * 3. Formal Data Privacy & Emergency Consent Agreement
  */
-  export default function PreferencesSection({ facultyMode = false, formData, errors, onChange }) {
-    return (
-      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-6">
-        {/* Section Header */}
-        <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-800 shadow-inner">
-            <Utensils size={18} />
+  export default function PreferencesSection({ facultyMode = false, formData, errors, onChange, embedded = false }) {
+    const body = (
+      <>
+        {!embedded && (
+          <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-800 shadow-inner">
+              <Utensils size={18} />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-emerald-950">
+                {facultyMode ? "Food Preference & Notifications" : "Preferences & Trip Consent"}
+              </h3>
+              <p className="text-xs text-gray-500">
+                {facultyMode
+                  ? "Meal requirements and SMS / push alert preferences"
+                  : "Meal requirements, alert preferences, and data consent"}
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-extrabold text-base text-emerald-950">
-              {facultyMode ? "Food Preference & Notifications" : "Preferences & Trip Consent"}
-            </h3>
-            <p className="text-xs text-gray-500">
-              {facultyMode
-                ? "Meal requirements and SMS / push alert preferences"
-                : "Meal requirements, alert preferences, and data consent"}
-            </p>
-          </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           {/* Dietary Preference */}
@@ -123,6 +124,13 @@ const DIETARY_OPTIONS = [
             </div>
           </div>
         )}
+      </>
+    );
+
+    if (embedded) return body;
+    return (
+      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-6">
+        {body}
       </div>
     );
   }

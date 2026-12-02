@@ -12,29 +12,30 @@ const DEPARTMENTS = [
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
 
-  export default function AcademicSection({ role = "student", formData, errors, onChange }) {
+  export default function AcademicSection({ role = "student", formData, errors, onChange, embedded = false }) {
     const normalizedRole = String(role || "student").toLowerCase();
     const isCoordinator = normalizedRole === "coordinator";
     const isStudentLike =
       normalizedRole === "student" ||
       (isCoordinator && formData.coordinator_type === "student");
 
-    return (
-      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-5">
-        {/* Section Header */}
-        <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 shadow-inner">
-            <GraduationCap size={18} />
+    const body = (
+      <>
+        {!embedded && (
+          <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 shadow-inner">
+              <GraduationCap size={18} />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-emerald-950">Academic &amp; Identity Info</h3>
+              <p className="text-xs text-gray-500">
+                {isCoordinator
+                  ? "Select your coordinator type and keep your contact details up to date"
+                  : "Your department credentials and personal contact details"}
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-extrabold text-base text-emerald-950">Academic &amp; Identity Info</h3>
-            <p className="text-xs text-gray-500">
-              {isCoordinator
-                ? "Select your coordinator type and keep your contact details up to date"
-                : "Your department credentials and personal contact details"}
-            </p>
-          </div>
-        </div>
+        )}
 
         {/* Coordinator Role Type Selector */}
         {isCoordinator && (
@@ -228,6 +229,13 @@ const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
               )}
             </div>
           </div>
-        </div>
+        </>
         );
+
+    if (embedded) return body;
+    return (
+      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-5">
+        {body}
+      </div>
+    );
 }

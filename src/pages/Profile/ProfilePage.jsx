@@ -1,5 +1,17 @@
 import { useState, useEffect } from "react";
-import { Loader2, Save, RotateCcw, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  Loader2,
+  Save,
+  RotateCcw,
+  AlertTriangle,
+  CheckCircle2,
+  GraduationCap,
+  Heart,
+  Utensils,
+  LockKeyhole,
+  LogOut,
+} from "lucide-react";
 import { useProfile } from "../../hooks/useProfile";
 import { useAuth } from "../../context/AuthContext";
 import ProfileHeader from "./ProfileHeader";
@@ -7,6 +19,7 @@ import AcademicSection from "./AcademicSection";
 import EmergencySection from "./EmergencySection";
 import PreferencesSection from "./PreferencesSection";
 import SecuritySection from "./SecuritySection";
+import CollapsibleSection from "./CollapsibleSection";
 import AvatarPicker from "./AvatarPicker";
 
 /**
@@ -39,7 +52,8 @@ export default function ProfilePage() {
     reloadProfile,
   } = useProfile();
 
-  const { changePassword } = useAuth();
+  const navigate = useNavigate();
+  const { changePassword, logout } = useAuth();
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   // Warn user if closing tab or navigating away with unsaved changes
@@ -94,25 +108,25 @@ export default function ProfilePage() {
   const isStudentCoordinator = isCoordinator && formData.coordinator_type === "student";
   const showMedicalAndPrefs = isStudent || isCoordinator;
 
-  return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-24">
-      {/* Page Title & Breadcrumb */}
-      <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-          Account &amp; Security
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-          {isStudent || isStudentCoordinator ? "My Profile & Consent" : "My Profile & Settings"}
-        </h1>
-        <p className="mt-1 text-xs text-gray-500">
-          {isStudent || isStudentCoordinator
-            ? "Manage your personal information, emergency credentials, and travel consent for the upcoming Industrial Visit."
-            : isCoordinator
-              ? "Choose Faculty or Student Coordinator and manage your contact, blood group, medical notes, meal preference, and alerts."
-              : "Update your name, contact phone, department, gender (for room selection), and avatar."}
-        </p>
-      </div>
+  const hasAcademicError = Boolean(
+    errors.full_name || errors.phone || errors.department || errors.semester || errors.batch || errors.gender
+  );
+  const hasEmergencyError = Boolean(
+    errors.guardian_name || errors.emergency_phone || errors.blood_group
+  );
+  const hasPreferencesError = Boolean(errors.consent_given);
 
+  const handleSignOut = async () => {
+    try {
+      await logout();
+    } catch {
+      // Ignore signout error
+    }
+    navigate("/login", { replace: true });
+  };
+
+  return (
+    <div className="space-y-4 sm:space-y-5 max-w-4xl mx-auto pb-24">
       {/* 1. Header Card (Avatar, Name, Roll No, Locked Email, Completeness) */}
       <ProfileHeader
         profile={profile}
@@ -122,35 +136,81 @@ export default function ProfilePage() {
         onOpenAvatarPicker={() => setAvatarPickerOpen(true)}
       />
 
-      {/* 2. Academic / Identity Section */}
-      <AcademicSection
-        role={profile?.role || "student"}
-        formData={formData}
-        errors={errors}
-        onChange={handleFieldChange}
-      />
+      {/* 2. Academic / Identity Section (shrunk by default, click to expand) */}
+      <CollapsibleSection
+        icon={GraduationCap}
+        iconTone="bg-emerald-100 text-emerald-800"
+        title="Academic & Identity Info"
+        subtitle={
+          isCoordinator
+            ? "Coordinator type, department & contact details"
+            : "Department credentials, gender & personal contact"
+        }
+        hasError={hasAcademicError}
+      >
+        <AcademicSection
+          role={profile?.role || "student"}
+          formData={formData}
+          errors={errors}
+          onChange={handleFieldChange}
+          embedded
+        />
+      </CollapsibleSection>
 
       {/* 3 & 4. Emergency / Medical & Food / Notification Preferences */}
       {showMedicalAndPrefs && (
         <>
-          <EmergencySection
-            facultyMode={isCoordinator && !isStudentCoordinator}
-            formData={formData}
-            errors={errors}
-            onChange={handleFieldChange}
-          />
+          <CollapsibleSection
+            icon={Heart}
+            iconTone="bg-red-100 text-red-700"
+            title={isCoordinator && !isStudentCoordinator ? "Medical & Blood Group" : "Emergency Contacts & Medical Safety"}
+            subtitle={
+              isCoordinator && !isStudentCoordinator
+                ? "Blood group & optional medical notes"
+                : "Guardian contacts, blood group & medical info"
+            }
+            hasError={hasEmergencyError}
+          >
+            <EmergencySection
+              facultyMode={isCoordinator && !isStudentCoordinator}
+              formData={formData}
+              errors={errors}
+              onChange={handleFieldChange}
+              embedded
+            />
+          </CollapsibleSection>
 
-          <PreferencesSection
-            facultyMode={isCoordinator && !isStudentCoordinator}
-            formData={formData}
-            errors={errors}
-            onChange={handleFieldChange}
-          />
+          <CollapsibleSection
+            icon={Utensils}
+            iconTone="bg-teal-100 text-teal-800"
+            title={isCoordinator && !isStudentCoordinator ? "Food Preference & Notifications" : "Preferences & Trip Consent"}
+            subtitle={
+              isCoordinator && !isStudentCoordinator
+                ? "Dietary preference & alert settings"
+                : "Meal choice, alerts & travel consent"
+            }
+            hasError={hasPreferencesError}
+          >
+            <PreferencesSection
+              facultyMode={isCoordinator && !isStudentCoordinator}
+              formData={formData}
+              errors={errors}
+              onChange={handleFieldChange}
+              embedded
+            />
+          </CollapsibleSection>
         </>
       )}
 
       {/* 5. Account Security & Password (available to every role) */}
-      <SecuritySection onChangePassword={changePassword} />
+      <CollapsibleSection
+        icon={LockKeyhole}
+        iconTone="bg-amber-100 text-amber-800"
+        title="Account Security & Password"
+        subtitle="Update your sign-in password anytime"
+      >
+        <SecuritySection onChangePassword={changePassword} embedded />
+      </CollapsibleSection>
 
       {/* 6. Sticky Bottom Action Bar (Responsive Mobile & Desktop) */}
       <div className={`sticky bottom-4 z-30 rounded-2xl bg-white/95 backdrop-blur-md p-4 shadow-xl ring-1 ring-gray-200 transition-all duration-300 ${isDirty ? "translate-y-0 opacity-100" : "opacity-95"
@@ -210,7 +270,19 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      {/* 6. Avatar Picker Modal */}
+      {/* 7. Sign Out (last option on Profile page) */}
+      <div className="pt-1">
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-red-200 bg-white px-5 py-3 text-xs font-extrabold text-red-700 shadow-xs hover:bg-red-50 transition active:scale-[0.99]"
+        >
+          <LogOut size={15} />
+          <span>Sign Out</span>
+        </button>
+      </div>
+
+      {/* 8. Avatar Picker Modal */}
       <AvatarPicker
         isOpen={avatarPickerOpen}
         onClose={() => setAvatarPickerOpen(false)}

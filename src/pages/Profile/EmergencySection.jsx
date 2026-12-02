@@ -3,25 +3,26 @@ import { Heart, AlertCircle } from "lucide-react";
 const RELATIONS = ["Father", "Mother", "Guardian", "Other"];
 const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
 
-  export default function EmergencySection({ facultyMode = false, formData, errors, onChange }) {
-    return (
-      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-5">
-        {/* Section Header */}
-        <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-100 text-red-700 shadow-inner">
-            <Heart size={18} />
+  export default function EmergencySection({ facultyMode = false, formData, errors, onChange, embedded = false }) {
+    const body = (
+      <>
+        {!embedded && (
+          <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-100 text-red-700 shadow-inner">
+              <Heart size={18} />
+            </div>
+            <div>
+              <h3 className="font-extrabold text-base text-emerald-950">
+                {facultyMode ? "Medical & Blood Group" : "Emergency Contacts & Medical Safety"}
+              </h3>
+              <p className="text-xs text-gray-500">
+                {facultyMode
+                  ? "Optional blood group and medical notes for tour safety"
+                  : "Crucial information accessed by tour coordinators in an emergency"}
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-extrabold text-base text-emerald-950">
-              {facultyMode ? "Medical & Blood Group" : "Emergency Contacts & Medical Safety"}
-            </h3>
-            <p className="text-xs text-gray-500">
-              {facultyMode
-                ? "Optional blood group and medical notes for tour safety"
-                : "Crucial information accessed by tour coordinators in an emergency"}
-            </p>
-          </div>
-        </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {!facultyMode && (
@@ -128,6 +129,13 @@ const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
               </p>
             </div>
           </div>
-        </div>
+        </>
         );
+
+    if (embedded) return body;
+    return (
+      <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-7 space-y-5">
+        {body}
+      </div>
+    );
 }
