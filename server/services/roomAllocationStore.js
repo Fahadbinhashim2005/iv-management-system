@@ -239,21 +239,29 @@ export function createSupabaseRoomStore(getClient) {
       return data;
     },
 
-    async createStay(req, { name, visitId, opensAt, closesAt, coordinatorCanUseGenderRooms, createdBy }) {
+    async createStay(req, { name, location = null, address = null, visitId, opensAt, closesAt, coordinatorCanUseGenderRooms, createdBy }) {
       const sb = getClient(req);
-      const { data: stay, error } = await sb
+      const baseInsert = {
+        name,
+        visit_id: visitId || null,
+        selection_status: 'draft',
+        opens_at: opensAt || null,
+        closes_at: closesAt || null,
+        coordinator_can_use_gender_rooms: Boolean(coordinatorCanUseGenderRooms),
+        created_by: createdBy,
+      };
+      let { data: stay, error } = await sb
         .from('stays')
         .insert({
-          name,
-          visit_id: visitId || null,
-          selection_status: 'draft',
-          opens_at: opensAt || null,
-          closes_at: closesAt || null,
-          coordinator_can_use_gender_rooms: Boolean(coordinatorCanUseGenderRooms),
-          created_by: createdBy,
+          ...baseInsert,
+          ...(location ? { location } : {}),
+          ...(address ? { address } : {}),
         })
         .select('*')
         .single();
+      if (error && /location|address/i.test(error.message || '')) {
+        ({ data: stay, error } = await sb.from('stays').insert(baseInsert).select('*').single());
+      }
       if (error) throw error;
 
       const { data: roomTypes } = await sb
@@ -270,12 +278,26 @@ export function createSupabaseRoomStore(getClient) {
       const existing = await this.getStayById(req, stayId);
       if (!existing) return null;
 
-      const { data, error } = await sb
+      let { data, error } = await sb
         .from('stays')
         .update(updates)
         .eq('id', stayId)
         .select('*')
         .single();
+      if (error && /location|address/i.test(error.message || '')) {
+        const sanitized = { ...updates };
+        delete sanitized.location;
+        delete sanitized.address;
+        if (Object.keys(sanitized).length === 0) {
+          return existing;
+        }
+        ({ data, error } = await sb
+          .from('stays')
+          .update(sanitized)
+          .eq('id', stayId)
+          .select('*')
+          .single());
+      }
       if (error) throw error;
 
       if (updates.selection_status && updates.selection_status !== existing.selection_status) {
@@ -845,12 +867,14 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
       return stays.get(stayId) || null;
     },
 
-    async createStay(_req, { name, visitId, opensAt, closesAt, coordinatorCanUseGenderRooms, createdBy }) {
+    async createStay(_req, { name, location = null, address = null, visitId, opensAt, closesAt, coordinatorCanUseGenderRooms, createdBy }) {
       const id = nextUuid('66666666-6666-4666-8666');
       const stay = {
         id,
         visit_id: visitId || null,
         name,
+        location: location || null,
+        address: address || null,
         selection_status: 'draft',
         opens_at: opensAt || null,
         closes_at: closesAt || null,

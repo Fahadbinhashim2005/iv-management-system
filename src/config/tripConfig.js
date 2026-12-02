@@ -8,7 +8,7 @@ export const tripConfig = {
   trip: {
     displayName: "Industrial Visit 2026 — Rajasthan & Delhi",
     shortName: "Industrial Visit 2026",
-    ivCode: "",
+    ivCode: "Ek Akhiri Baar",
     description:
       "An 8-day educational & cultural tour from Kottayam covering Odoo India & Sense Electricals in Ahmedabad, IIT Delhi, and heritage sites across Udaipur, Pushkar, Jaipur, Agra, and Delhi.",
     destination: "Ahmedabad → Udaipur → Pushkar → Jaipur → Agra → Delhi",
@@ -26,11 +26,10 @@ export const tripConfig = {
     ],
   },
 
-  // Hotel details (leave empty until confirmed)
+  // Hotel details (managed dynamically per stay by Admin during Room Allocation)
   hotel: {
     name: "",
     address: "",
-    receptionPhone: "",
   },
 
   // Faculty coordinators on duty (names, optional role/dept).

@@ -12,6 +12,9 @@ import {
   CheckSquare,
   Loader2,
   X,
+  MapPin,
+  Pencil,
+  ExternalLink,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { roomsApi } from '../api/roomsApi';
@@ -22,6 +25,25 @@ import UnallocatedPanel from '../components/UnallocatedPanel';
 import StaffRoomModal from '../components/StaffRoomModal';
 import LayoutGeneratorModal from '../components/LayoutGeneratorModal';
 import RoomTypesModal from '../components/RoomTypesModal';
+
+function deriveAddressPreview(rawLocation) {
+  const clean = typeof rawLocation === 'string' ? rawLocation.trim() : '';
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) {
+    try {
+      const u = new URL(clean);
+      const q = u.searchParams.get('query') || u.searchParams.get('q') || '';
+      if (q.trim()) return q.trim();
+      const placeMatch = u.pathname.match(/\/place\/([^/]+)/i);
+      if (placeMatch?.[1]) {
+        return decodeURIComponent(placeMatch[1]).replace(/\+/g, ' ').trim();
+      }
+    } catch {
+      // Fall through
+    }
+  }
+  return clean;
+}
 
 export default function AdminRoomsPage() {
   const [stays, setStays] = useState([]);
@@ -35,6 +57,9 @@ export default function AdminRoomsPage() {
   const [activeRoom, setActiveRoom] = useState(null);
   const [showNewStay, setShowNewStay] = useState(false);
   const [newStayName, setNewStayName] = useState('');
+  const [newStayLocation, setNewStayLocation] = useState('');
+  const [showEditStay, setShowEditStay] = useState(false);
+  const [editStayForm, setEditStayForm] = useState({ name: '', location: '' });
   const [showGenerator, setShowGenerator] = useState(false);
   const [showRoomTypes, setShowRoomTypes] = useState(false);
   const [showAddRoom, setShowAddRoom] = useState(false);
@@ -117,9 +142,14 @@ export default function AdminRoomsPage() {
     if (!newStayName.trim()) return;
     try {
       setBusy(true);
-      const created = await roomsApi.createStay({ name: newStayName.trim() });
-      toast.success(`Created stay "${created.name}"`);
+      const cleanLoc = newStayLocation.trim();
+      const created = await roomsApi.createStay({
+        name: newStayName.trim(),
+        location: cleanLoc || undefined,
+      });
+      toast.success(`Created hotel stay "${created.name}"`);
       setNewStayName('');
+      setNewStayLocation('');
       setShowNewStay(false);
       await loadStays();
       setSelectedStayId(created.id);
@@ -128,6 +158,19 @@ export default function AdminRoomsPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSaveEditStay = async (e) => {
+    e.preventDefault();
+    if (!stay || !editStayForm.name.trim()) return;
+    await handleUpdateStay(
+      {
+        name: editStayForm.name.trim(),
+        location: editStayForm.location.trim(),
+      },
+      `Updated hotel details for "${editStayForm.name.trim()}"`
+    );
+    setShowEditStay(false);
   };
 
   const handleUpdateStay = async (patch, successMsg) => {
@@ -340,11 +383,42 @@ export default function AdminRoomsPage() {
           {stay && (
             <div className="rounded-3xl bg-white p-4 sm:p-5 shadow-xs ring-1 ring-gray-100 space-y-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="text-lg font-black text-emerald-950">{stay.name}</h2>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                    {rooms.length} rooms • {occupiedBeds}/{totalBeds} beds filled
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-lg font-black text-emerald-950">{stay.name}</h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditStayForm({
+                          name: stay.name || '',
+                          location: stay.location || stay.address || '',
+                        });
+                        setShowEditStay(true);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 px-2 py-1 text-[11px] font-bold text-gray-700 hover:bg-gray-100"
+                    >
+                      <Pencil size={11} /> Edit Hotel
+                    </button>
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                      {rooms.length} rooms • {occupiedBeds}/{totalBeds} beds filled
+                    </span>
+                  </div>
+                  {(stay.address || stay.location) && (
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
+                      <MapPin size={13} className="shrink-0 text-emerald-700" />
+                      <span>{stay.address || stay.location}</span>
+                      {/^https?:\/\//i.test(stay.location || '') && (
+                        <a
+                          href={stay.location}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 font-bold text-emerald-700 hover:underline"
+                        >
+                          Maps <ExternalLink size={11} />
+                        </a>
+                      )}
+                    </p>
+                  )}
                 </div>
 
                 {/* Window Status Switcher */}
@@ -622,17 +696,34 @@ export default function AdminRoomsPage() {
               </button>
             </div>
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1">Stay Name *</label>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Hotel Name *</label>
               <input
                 type="text"
                 required
                 value={newStayName}
                 onChange={(e) => setNewStayName(e.target.value)}
-                placeholder="e.g. Udaipur Hotel"
+                placeholder="e.g. Hotel Lake View, Udaipur"
                 className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Hotel Location / Google Maps Link
+              </label>
+              <input
+                type="text"
+                value={newStayLocation}
+                onChange={(e) => setNewStayLocation(e.target.value)}
+                placeholder="Paste Google Maps link or address (e.g. Fateh Sagar, Udaipur)"
+                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
+              />
+              {deriveAddressPreview(newStayLocation) && (
+                <p className="mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900">
+                  Address: {deriveAddressPreview(newStayLocation)}
+                </p>
+              )}
               <p className="mt-1 text-[11px] text-gray-500">
-                Girls (#EC4899), Boys (#3B82F6), and Staff (#F59E0B) room types are seeded automatically.
+                Address is derived automatically from location. Girls, Boys, and Staff room types are seeded automatically.
               </p>
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -648,7 +739,71 @@ export default function AdminRoomsPage() {
                 disabled={busy}
                 className="rounded-xl bg-emerald-800 px-5 py-2 text-xs font-bold text-white"
               >
-                Create Stay
+                Create Hotel Stay
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Hotel Name & Location Modal */}
+      {showEditStay && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleSaveEditStay}
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="text-lg font-black text-emerald-950">Edit Hotel Details</h3>
+              <button
+                type="button"
+                onClick={() => setShowEditStay(false)}
+                className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Hotel Name *</label>
+              <input
+                type="text"
+                required
+                value={editStayForm.name}
+                onChange={(e) => setEditStayForm((f) => ({ ...f, name: e.target.value }))}
+                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Hotel Location / Google Maps Link
+              </label>
+              <input
+                type="text"
+                value={editStayForm.location}
+                onChange={(e) => setEditStayForm((f) => ({ ...f, location: e.target.value }))}
+                placeholder="Paste Google Maps link or city/area address"
+                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
+              />
+              {deriveAddressPreview(editStayForm.location) && (
+                <p className="mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900">
+                  Address: {deriveAddressPreview(editStayForm.location)}
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowEditStay(false)}
+                className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-xl bg-emerald-800 px-5 py-2 text-xs font-bold text-white"
+              >
+                Save Hotel
               </button>
             </div>
           </form>

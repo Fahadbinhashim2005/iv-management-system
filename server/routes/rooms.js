@@ -176,17 +176,47 @@ export function createRoomsRouter({
     }
   });
 
+  function deriveAddressFromLocation(rawLocation) {
+    const clean = typeof rawLocation === 'string' ? rawLocation.trim() : '';
+    if (!clean) return '';
+    if (/^https?:\/\//i.test(clean)) {
+      try {
+        const u = new URL(clean);
+        const q = u.searchParams.get('query') || u.searchParams.get('q') || '';
+        if (q.trim()) return q.trim();
+        const placeMatch = u.pathname.match(/\/place\/([^/]+)/i);
+        if (placeMatch?.[1]) {
+          return decodeURIComponent(placeMatch[1]).replace(/\+/g, ' ').trim();
+        }
+      } catch {
+        // Fall through to raw string
+      }
+    }
+    return clean;
+  }
+
   router.post('/stays', async (req, res) => {
     try {
       const caller = await loadAuthoritativeCaller(req, res);
       if (!caller || !requireAdminCaller(caller, res)) return;
 
-      const { name, visitId = null, opensAt = null, closesAt = null, coordinatorCanUseGenderRooms = false } =
-        req.body || {};
+      const {
+        name,
+        location = '',
+        address = '',
+        visitId = null,
+        opensAt = null,
+        closesAt = null,
+        coordinatorCanUseGenderRooms = false,
+      } = req.body || {};
       const cleanName = typeof name === 'string' ? name.trim() : '';
       if (cleanName.length < 2 || cleanName.length > 120) {
-        return sendError(res, 400, 'VALIDATION_ERROR', 'Stay name must be between 2 and 120 characters.');
+        return sendError(res, 400, 'VALIDATION_ERROR', 'Hotel / stay name must be between 2 and 120 characters.');
       }
+      const cleanLocation = typeof location === 'string' ? location.trim().slice(0, 500) : '';
+      const cleanAddress =
+        (typeof address === 'string' && address.trim()) ||
+        deriveAddressFromLocation(cleanLocation);
       if (visitId && !isValidUuid(visitId)) {
         return sendError(res, 400, 'VALIDATION_ERROR', 'Invalid visitId.');
       }
@@ -205,6 +235,8 @@ export function createRoomsRouter({
 
       const created = await dataStore.createStay(req, {
         name: cleanName,
+        location: cleanLocation || null,
+        address: cleanAddress ? cleanAddress.slice(0, 300) : null,
         visitId,
         opensAt: parsedOpens,
         closesAt: parsedCloses,
@@ -247,15 +279,35 @@ export function createRoomsRouter({
       const caller = await loadAuthoritativeCaller(req, res);
       if (!caller || !requireAdminCaller(caller, res)) return;
 
-      const { name, selectionStatus, opensAt, closesAt, coordinatorCanUseGenderRooms } = req.body || {};
+      const {
+        name,
+        location,
+        address,
+        selectionStatus,
+        opensAt,
+        closesAt,
+        coordinatorCanUseGenderRooms,
+      } = req.body || {};
       const updates = {};
 
       if (name !== undefined) {
         const cleanName = typeof name === 'string' ? name.trim() : '';
         if (cleanName.length < 2 || cleanName.length > 120) {
-          return sendError(res, 400, 'VALIDATION_ERROR', 'Stay name must be 2–120 characters.');
+          return sendError(res, 400, 'VALIDATION_ERROR', 'Hotel / stay name must be 2–120 characters.');
         }
         updates.name = cleanName;
+      }
+      if (location !== undefined) {
+        const cleanLocation = typeof location === 'string' ? location.trim().slice(0, 500) : '';
+        updates.location = cleanLocation || null;
+        if (address === undefined) {
+          const derived = deriveAddressFromLocation(cleanLocation);
+          updates.address = derived ? derived.slice(0, 300) : null;
+        }
+      }
+      if (address !== undefined) {
+        const cleanAddress = typeof address === 'string' ? address.trim().slice(0, 300) : '';
+        updates.address = cleanAddress || null;
       }
       if (selectionStatus !== undefined) {
         if (!VALID_SELECTION_STATUSES.includes(selectionStatus)) {

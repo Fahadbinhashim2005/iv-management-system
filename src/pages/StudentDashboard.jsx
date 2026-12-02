@@ -382,9 +382,9 @@ function StudentDashboard() {
             </h4>
             <p className="mt-1 text-[11px] sm:text-xs text-gray-500 line-clamp-2">
               {roomSummary?.room_no
-                ? `${staySummary?.name || "Hotel Stay"} • ${roomSummary.type_label || "Assigned Room"} (${roomSummary.occupant_count}/${roomSummary.capacity} beds)`
+                ? `${staySummary?.name || "Hotel Stay"}${staySummary?.address ? ` (${staySummary.address})` : ""} • ${roomSummary.type_label || "Assigned Room"} (${roomSummary.occupant_count}/${roomSummary.capacity} beds)`
                 : staySummary
-                  ? `${staySummary.name} • Tap to select your live room.`
+                  ? `${staySummary.name}${staySummary.address ? ` • ${staySummary.address}` : " • Tap to select your live room."}`
                   : `${hotelLabel}. View room allocation & roommates.`}
             </p>
           </div>
