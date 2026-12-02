@@ -23,6 +23,7 @@ import { useAuth } from "../context/AuthContext";
 import AttendanceBanner from "../features/attendance/components/AttendanceBanner";
 import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
+import { useSwipePageNav } from "../hooks/useSwipePageNav";
 
 const navItems = [
   { to: "/coordinator/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -35,6 +36,8 @@ const navItems = [
   { to: "/coordinator/reports", label: "Reports & Dossier", icon: FileSpreadsheet },
   { to: "/coordinator/profile", label: "My Profile & Gender", icon: Settings },
 ];
+
+const COORDINATOR_SWIPE_ROUTES = navItems.map((item) => item.to);
 
 export default function CoordinatorLayout() {
   return (
@@ -52,6 +55,7 @@ export default function CoordinatorLayout() {
 function CoordinatorLayoutInner() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  useSwipePageNav(COORDINATOR_SWIPE_ROUTES, { disabled: mobileMenuOpen || sosOpen });
   const navigate = useNavigate();
   const { profile, user, logout } = useAuth();
 

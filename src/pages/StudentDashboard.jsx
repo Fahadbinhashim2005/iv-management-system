@@ -125,13 +125,6 @@ function StudentDashboard() {
       actionLabel: "Accept Consent",
       to: "/student/profile",
     },
-    {
-      id: "room",
-      label: "Hotel room selected",
-      done: Boolean(roomSummary?.room_no || tripAssignment?.room_no),
-      actionLabel: "Pick Room",
-      to: "/student/accommodation",
-    },
   ];
   const completedCount = readinessItems.filter((item) => item.done).length;
   const readinessPct = Math.round((completedCount / readinessItems.length) * 100);

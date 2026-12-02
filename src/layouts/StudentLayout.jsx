@@ -23,6 +23,14 @@ import { useAuth } from "../context/AuthContext";
 import Avatar from "../components/Avatar";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
+import { useSwipePageNav } from "../hooks/useSwipePageNav";
+
+const STUDENT_SWIPE_ROUTES = [
+  "/student/dashboard",
+  "/student/itinerary",
+  "/student/accommodation",
+  "/student/profile",
+];
 
 const activeNavItems = [
   { to: "/student/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -50,6 +58,7 @@ export default function StudentLayout() {
 function StudentLayoutInner() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  useSwipePageNav(STUDENT_SWIPE_ROUTES, { disabled: mobileMenuOpen || sosOpen });
   const navigate = useNavigate();
   const { profile, user, logout } = useAuth();
   const { unreadCount } = useAnnouncementAlerts({ pollIntervalMs: 5000, enableAlerts: true });

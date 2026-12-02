@@ -22,7 +22,7 @@ export default function MobileSlideDrawer({
     const handleTouchStart = (e) => {
       if (window.innerWidth >= 1024 || isOpen) return;
       const t = e.touches?.[0];
-      if (!t || t.clientX > 36) return;
+      if (!t || t.clientX > 40) return;
       touchStartRef.current = { x: t.clientX, y: t.clientY, mode: 'open' };
     };
 
@@ -37,7 +37,7 @@ export default function MobileSlideDrawer({
         touchStartRef.current = null;
         return;
       }
-      if (dx > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      if (dx > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
         touchStartRef.current = null;
         onOpen?.();
       }
