@@ -26,8 +26,6 @@ export default function CoordinatorParticipants() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterMode, setFilterMode] = useState("all");
-  const [departmentFilter, setDepartmentFilter] = useState("all");
-  const [genderFilter, setGenderFilter] = useState("all");
   const [selectedStudent, setSelectedStudent] = useState(null);
 
   const loadStudents = useCallback(async (isManual = false) => {
@@ -60,10 +58,6 @@ export default function CoordinatorParticipants() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedStudent]);
 
-  const uniqueDepartments = Array.from(
-    new Set(students.map((s) => s.department).filter(Boolean))
-  );
-
   const isStudentRole = (s) => String(s.role || "student").toLowerCase() === "student";
   const isCoordinatorRole = (s) => String(s.role || "").toLowerCase() === "coordinator";
 
@@ -94,19 +88,6 @@ export default function CoordinatorParticipants() {
       (s.department || "").toLowerCase().includes(q);
 
     if (!matchesSearch) return false;
-
-    if (departmentFilter !== "all" && (s.department || "") !== departmentFilter) {
-      return false;
-    }
-
-    if (genderFilter === "unset" && s.gender) return false;
-    if (
-      genderFilter !== "all" &&
-      genderFilter !== "unset" &&
-      (s.gender || "").toLowerCase() !== genderFilter
-    ) {
-      return false;
-    }
 
     if (filterMode === "boys") {
       return isStudentRole(s) && (s.gender || "").toLowerCase() === "male";
@@ -171,8 +152,8 @@ export default function CoordinatorParticipants() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
             Students List
           </h1>
@@ -181,112 +162,84 @@ export default function CoordinatorParticipants() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 pt-1">
           <button
             type="button"
             onClick={() => loadStudents(true)}
             disabled={refreshing}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-gray-50 disabled:opacity-60"
+            aria-label="Refresh students list"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs transition hover:bg-gray-50 active:scale-95 disabled:opacity-60"
           >
-            <RefreshCw size={15} className={refreshing ? "animate-spin text-emerald-700" : "text-emerald-700"} />
-            <span>Refresh</span>
+            <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
           </button>
 
           <button
             type="button"
             onClick={exportCSV}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 shadow-xs transition hover:bg-emerald-100 active:scale-95"
+            aria-label="Export students CSV"
+            title="Export Students (CSV)"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-xs transition hover:bg-emerald-100 active:scale-95"
           >
-            <Download size={15} className="text-emerald-800" />
-            <span>Export Students (CSV)</span>
+            <Download size={16} />
           </button>
         </div>
       </div>
 
-
-      {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Students</span>
-            <Users size={16} className="text-emerald-700" />
+      {/* Summary KPI Strip (single row) */}
+      <div className="grid grid-cols-4 gap-2 sm:gap-3">
+        <div className="rounded-2xl bg-white p-2.5 sm:p-4 shadow-xs ring-1 ring-gray-100 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Students</span>
+            <Users size={14} className="shrink-0 text-emerald-700" />
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-950">{counts.totalStudents}</p>
-          <p className="mt-0.5 text-[11px] text-gray-500">{counts.activeStudents} active accounts</p>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{counts.totalStudents}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">{counts.activeStudents} active</p>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Boys</span>
-            <GraduationCap size={16} className="text-blue-700" />
+        <div className="rounded-2xl bg-white p-2.5 sm:p-4 shadow-xs ring-1 ring-gray-100 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Boys</span>
+            <GraduationCap size={14} className="shrink-0 text-blue-700" />
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-950">{counts.boys}</p>
-          <p className="mt-0.5 text-[11px] text-gray-500">Approved male students</p>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{counts.boys}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Male</p>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Girls</span>
-            <HeartPulse size={16} className="text-pink-600" />
+        <div className="rounded-2xl bg-white p-2.5 sm:p-4 shadow-xs ring-1 ring-gray-100 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Girls</span>
+            <HeartPulse size={14} className="shrink-0 text-pink-600" />
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-950">{counts.girls}</p>
-          <p className="mt-0.5 text-[11px] text-gray-500">Approved female students</p>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{counts.girls}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Female</p>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-[11px] font-bold uppercase tracking-wider">Total Coordinators</span>
-            <UserCheck size={16} className="text-amber-600" />
+        <div className="rounded-2xl bg-white p-2.5 sm:p-4 shadow-xs ring-1 ring-gray-100 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Coords</span>
+            <UserCheck size={14} className="shrink-0 text-amber-600" />
           </div>
-          <p className="mt-2 text-2xl font-black text-emerald-950">{counts.coordinators}</p>
-          <p className="mt-0.5 text-[11px] text-gray-500">Approved faculty leads</p>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{counts.coordinators}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Faculty</p>
         </div>
       </div>
 
-      {/* Search & Filters */}
+      {/* Search & Quick Filter Tabs */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search name, roll no, email, phone, or guardian..."
-              aria-label="Search approved students"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-2xs"
-            />
-          </div>
-
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            aria-label="Filter students by department"
-            className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-bold text-gray-700 focus:border-emerald-600 focus:outline-none"
-          >
-            <option value="all">All Departments</option>
-            {uniqueDepartments.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={genderFilter}
-            onChange={(e) => setGenderFilter(e.target.value)}
-            aria-label="Filter students by gender"
-            className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-bold text-gray-700 focus:border-emerald-600 focus:outline-none"
-          >
-            <option value="all">All Genders</option>
-            <option value="female">Female</option>
-            <option value="male">Male</option>
-            <option value="other">Other</option>
-            <option value="unset">Gender Unset</option>
-          </select>
+        <div className="relative flex-1">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search name, roll no, email, phone, or guardian..."
+            aria-label="Search approved students"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-2xs"
+          />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        <div data-no-swipe className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
           {[
             { id: "all", label: "All", count: counts.all },
             { id: "boys", label: "Boys", count: counts.boys },
