@@ -4,6 +4,7 @@ import toast, { Toaster, useToasterStore } from 'react-hot-toast';
 import './App.css';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import AppLogoLoader from './components/common/AppLogoLoader';
 
 import LandingPage from './pages/LandingPage';
 import Login from './pages/Login';
@@ -80,14 +81,7 @@ function App() {
     <AuthProvider>
       <LimitedToaster />
       <BrowserRouter>
-        <Suspense
-          fallback={
-            <div className="min-h-screen bg-[#F4F8F5] p-6 space-y-4">
-              <div className="h-10 w-56 rounded-2xl bg-white motion-safe:animate-pulse" />
-              <div className="h-44 rounded-3xl bg-white motion-safe:animate-pulse" />
-            </div>
-          }
-        >
+        <Suspense fallback={<AppLogoLoader label="Loading IV Connect..." />}>
           <Routes>
             {/* Public Landing & Authentication */}
             <Route path="/" element={<LandingPage />} />

@@ -64,6 +64,20 @@ textarea {
   }
 }
 
+@keyframes ivLogoBreathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.iv-logo-breathe {
+  animation: ivLogoBreathe 1.8s ease-in-out infinite;
+}
+
 @media print {
   aside,
   header,

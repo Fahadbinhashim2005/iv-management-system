@@ -26,10 +26,75 @@
 
   <!-- PWA Manifest -->
   <link rel="manifest" href="/manifest.json" />
+
+  <style>
+    @keyframes iv-boot-spin { to { transform: rotate(360deg); } }
+    @keyframes iv-boot-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+    .iv-boot-splash {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: #f4f8f5;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+    }
+    .iv-boot-ring-wrap {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .iv-boot-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 3px solid rgba(4, 120, 87, 0.15);
+      border-top-color: #047857;
+      border-right-color: #fbbf24;
+      animation: iv-boot-spin 1s linear infinite;
+    }
+    .iv-boot-card {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      background: #ffffff;
+      padding: 8px;
+      box-shadow: 0 2px 10px rgba(6, 95, 70, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: iv-boot-breathe 1.8s ease-in-out infinite;
+    }
+    .iv-boot-card img { width: 100%; height: 100%; object-fit: contain; }
+    .iv-boot-text {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #022c22;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .iv-boot-ring, .iv-boot-card { animation: none; }
+    }
+  </style>
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div class="iv-boot-splash" role="status" aria-label="Loading IV Connect">
+      <div class="iv-boot-ring-wrap">
+        <div class="iv-boot-ring"></div>
+        <div class="iv-boot-card">
+          <img src="/icon-192.png" alt="IV Connect Logo" />
+        </div>
+      </div>
+      <div class="iv-boot-text">Loading IV Connect...</div>
+    </div>
+  </div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

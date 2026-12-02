@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import AppLogoLoader from './common/AppLogoLoader';
 
 export default function ProtectedRoute({ allowedRoles = [] }) {
   const { profile, loading, user } = useAuth();
@@ -7,14 +8,7 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
   const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-900">Verifying session...</p>
-        </div>
-      </div>
-    );
+    return <AppLogoLoader label="Verifying session..." />;
   }
 
   // If unauthenticated, redirect to login
