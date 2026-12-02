@@ -4,20 +4,12 @@ import {
   User,
   MapPin,
   ExternalLink,
-  BellRing,
-  Volume2,
   ListChecks,
   Pin,
   RefreshCw,
   Search,
 } from "lucide-react";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
-import {
-  playSpecialNotificationSound,
-  requestBrowserNotificationPermission,
-} from "../features/updates/utils/notificationAlert.jsx";
-import { subscribeToWebPush } from "../utils/pushClient";
-import toast from "react-hot-toast";
 
 const CATEGORY_LABELS = {
   urgent: "Urgent",
@@ -29,11 +21,6 @@ const CATEGORY_LABELS = {
 export default function StudentAnnouncements() {
   const [filter, setFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [notifPerm, setNotifPerm] = useState(() =>
-    typeof window !== "undefined" && "Notification" in window
-      ? Notification.permission
-      : "unsupported"
-  );
 
   // StudentLayout handles live audio + OS notifications globally; here we just read & mark seen
   const { announcements, loading, error, refresh, markAllSeen } = useAnnouncementAlerts({
@@ -44,26 +31,6 @@ export default function StudentAnnouncements() {
   useEffect(() => {
     markAllSeen();
   }, [markAllSeen]);
-
-  const handleEnableAlerts = async () => {
-    const res = await requestBrowserNotificationPermission();
-    setNotifPerm(res);
-    if (res === "granted") {
-      try {
-        const pushRes = await subscribeToWebPush();
-        if (pushRes.subscribed) {
-          toast.success("Background push alerts enabled!");
-        }
-      } catch {
-        // Fallback silently to foreground alerts
-      }
-    }
-    await playSpecialNotificationSound("general");
-  };
-
-  const handleTestSound = async () => {
-    await playSpecialNotificationSound("urgent");
-  };
 
   const filteredAnnouncements = announcements.filter((item) => {
     const matchesCategory = filter === "all" || item.category === filter;
@@ -79,89 +46,54 @@ export default function StudentAnnouncements() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-emerald-700">Official Notices</p>
-          <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-            Tour Updates &amp; Announcements
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Real-time instructions, circulars, and Google Maps locations from your coordinators.
-          </p>
-        </div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-emerald-700">Official Notices</p>
+              <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
+                Tour Updates &amp; Announcements
+              </h1>
+                <p className="mt-1 text-xs sm:text-sm text-gray-500">
+                  Real-time instructions, circulars, and Google Maps locations from your coordinators.
+                </p>
+            </div>
 
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
-        >
-          <RefreshCw size={14} /> Refresh
-        </button>
-      </div>
-
-      {/* Phone & Web Notification + Sound Control Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-700 text-white">
-            <BellRing size={18} />
-          </div>
-          <div>
-            <p className="text-xs font-extrabold text-emerald-950">
-              Phone &amp; Web Sound Alerts{" "}
-              {notifPerm === "granted" ? "(Active ✓)" : "(Tap to Enable)"}
-            </p>
-            <p className="text-[11px] text-emerald-800">
-              Receive instant pop-up alerts with the special chime when coordinators send updates.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleTestSound}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
-          >
-            <Volume2 size={14} /> Test Sound
-          </button>
-
-          {notifPerm !== "granted" && notifPerm !== "unsupported" && (
             <button
               type="button"
-              onClick={handleEnableAlerts}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
+              onClick={refresh}
+              aria-label="Refresh announcements"
+              title="Refresh announcements"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-2xs hover:bg-gray-50 active:scale-95 transition"
             >
-              Enable Phone Alerts
+              <RefreshCw size={16} />
             </button>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {/* Search & Filter Badges */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { value: "all", label: "All" },
-            { value: "urgent", label: "Urgent" },
-            { value: "logistics", label: "Logistics" },
-            { value: "general", label: "General" },
-            { value: "info", label: "Info" },
-          ].map((tag) => {
-            const count =
-              tag.value === "all"
-                ? announcements.length
-                : announcements.filter((a) => a.category === tag.value).length;
-            return (
-              <button
-                key={tag.value}
-                type="button"
-                aria-pressed={filter === tag.value}
-                onClick={() => setFilter(tag.value)}
-                className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  filter === tag.value
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-700"
-                }`}
+          {/* Search & Single-Row Sliding Filter Badges */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                data-no-swipe
+                className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5"
+              >
+                {[
+                  { value: "all", label: "All" },
+                  { value: "urgent", label: "Urgent" },
+                  { value: "logistics", label: "Logistics" },
+                  { value: "general", label: "General" },
+                  { value: "info", label: "Info" },
+                ].map((tag) => {
+                  const count =
+                    tag.value === "all"
+                      ? announcements.length
+                      : announcements.filter((a) => a.category === tag.value).length;
+                  return (
+                    <button
+                      key={tag.value}
+                      type="button"
+                      aria-pressed={filter === tag.value}
+                      onClick={() => setFilter(tag.value)}
+                            ? "bg-emerald-600 text-white shadow-sm"
+                            : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-700"
+                          }`}
               >
                 {tag.label} ({count})
               </button>
@@ -207,15 +139,15 @@ export default function StudentAnnouncements() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                      item.category === "urgent"
-                        ? "bg-red-100 text-red-800"
-                        : item.category === "logistics"
+                    className={`rounded-full px-2.5 py - 0.5 text - xs font - bold ${
+                    item.category === "urgent"
+                      ? "bg-red-100 text-red-800"
+                      : item.category === "logistics"
                         ? "bg-blue-100 text-blue-800"
                         : item.category === "info"
-                        ? "bg-purple-100 text-purple-800"
-                        : "bg-gray-100 text-gray-800"
-                    }`}
+                          ? "bg-purple-100 text-purple-800"
+                          : "bg-gray-100 text-gray-800"
+                  } `}
                   >
                     {CATEGORY_LABELS[item.category] || item.category}
                   </span>
