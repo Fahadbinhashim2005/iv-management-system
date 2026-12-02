@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useProfile } from "../hooks/useProfile";
-import { useActiveSessions } from "../features/attendance/hooks/useActiveSessions";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
 import { roomsApi } from "../features/rooms/api/roomsApi";
 import { tripConfig } from "../config/tripConfig";
@@ -23,6 +22,8 @@ import {
   CheckCircle2,
   Circle,
   Sparkles,
+  Pin,
+  Megaphone,
 } from "lucide-react";
 
 function getTimeGreeting() {
@@ -36,11 +37,7 @@ function StudentDashboard() {
   const navigate = useNavigate();
   const { profile, user } = useAuth();
   const { tripAssignment } = useProfile();
-  const { sessions, hasActive, hasUnmarked } = useActiveSessions({
-    mode: "student",
-    pollIntervalMs: 15000,
-  });
-  const { unreadCount } = useAnnouncementAlerts({
+  const { announcements, unreadCount } = useAnnouncementAlerts({
     pollIntervalMs: 15000,
     enableAlerts: false,
   });
@@ -171,11 +168,7 @@ function StudentDashboard() {
         ? "Booking Open"
         : "Not Selected";
 
-  const attendanceBadge = hasUnmarked
-    ? "Action Needed"
-    : hasActive
-      ? "Marked ✓"
-      : "No Active Gate";
+  const recentNotices = (announcements || []).slice(0, 3);
 
   return (
     <div className="space-y-8">
@@ -335,66 +328,37 @@ function StudentDashboard() {
         </div>
       </section>
 
-      {/* Quick Summary Grid */}
-      <section className="grid grid-cols-1 gap-5 md:grid-cols-3">
-        {/* Attendance Card */}
-        <button
-          type="button"
-          onClick={() => navigate("/student/attendance")}
-          className="group w-full text-left rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md hover:ring-emerald-200"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition group-hover:bg-emerald-600 group-hover:text-white">
-              <ClipboardCheck size={20} />
-            </div>
-            <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${hasUnmarked
-                ? "bg-amber-100 text-amber-800"
-                : hasActive
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-gray-100 text-gray-600"
-                }`}
-            >
-              {attendanceBadge}
-            </span>
-          </div>
-          <h4 className="mt-4 font-bold text-emerald-950">Digital Attendance</h4>
-          <p className="mt-1 text-xs text-gray-500">
-            {sessions.length > 0
-              ? `${sessions.length} active check-in session${sessions.length === 1 ? "" : "s"} right now.`
-              : "Scan QR or check live roll-call when coordinators open a gate."}
-          </p>
-          <div className="mt-4 flex items-center text-xs font-semibold text-emerald-600 transition group-hover:translate-x-1">
-            <span>Open Attendance</span>
-            <ArrowRight size={14} className="ml-1" />
-          </div>
-        </button>
-
+      {/* Assigned Transport & Accommodation (Horizontal Row) */}
+      <section className="grid grid-cols-2 gap-3 sm:gap-5">
         {/* Transport Card */}
         <button
           type="button"
           onClick={() => navigate("/student/transport")}
-          className="group w-full text-left rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md hover:ring-emerald-200"
+          className="group flex h-full w-full flex-col justify-between text-left rounded-2xl bg-white p-3.5 sm:p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md hover:ring-emerald-200"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
-              <Bus size={20} />
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white">
+                <Bus size={18} />
+              </div>
+              <span className="max-w-full truncate rounded-full bg-blue-50 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-bold text-blue-700">
+                {hasTransportAssignment ? `${assignedBus} • Seat ${assignedSeat}` : "Not assigned yet"}
+              </span>
             </div>
-            <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
-              {hasTransportAssignment ? `${assignedBus} • Seat ${assignedSeat}` : "Not assigned yet"}
-            </span>
+            <h4 className="mt-3 sm:mt-4 text-sm sm:text-base font-bold text-emerald-950">
+              Assigned Transport
+            </h4>
+            <p className="mt-1 text-[11px] sm:text-xs text-gray-500 line-clamp-2">
+              {!hasTransportAssignment
+                ? "Not assigned yet — your coordinator will confirm."
+                : assignedDriver
+                  ? `Driver: ${assignedDriver}${assignedDriverPhone ? ` (${assignedDriverPhone})` : ""}.`
+                  : `${assignedBus} assigned. Driver details soon.`}
+            </p>
           </div>
-          <h4 className="mt-4 font-bold text-emerald-950">Assigned Transport</h4>
-          <p className="mt-1 text-xs text-gray-500">
-            {!hasTransportAssignment
-              ? "Not assigned yet — your coordinator will confirm."
-              : assignedDriver
-                ? `Driver: ${assignedDriver}${assignedDriverPhone ? ` (Ph: ${assignedDriverPhone})` : ""}.`
-                : `${assignedBus} assigned. Driver details will be shared soon.`}
-          </p>
-          <div className="mt-4 flex items-center text-xs font-semibold text-blue-600 transition group-hover:translate-x-1">
-            <span>View Bus Details</span>
-            <ArrowRight size={14} className="ml-1" />
+          <div className="mt-3 sm:mt-4 flex items-center text-[11px] sm:text-xs font-semibold text-blue-600 transition group-hover:translate-x-1">
+            <span>View Bus</span>
+            <ArrowRight size={13} className="ml-1" />
           </div>
         </button>
 
@@ -402,36 +366,121 @@ function StudentDashboard() {
         <button
           type="button"
           onClick={() => navigate("/student/accommodation")}
-          className="group w-full text-left rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md hover:ring-emerald-200"
+          className="group flex h-full w-full flex-col justify-between text-left rounded-2xl bg-white p-3.5 sm:p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md hover:ring-emerald-200"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 transition group-hover:bg-purple-600 group-hover:text-white">
-              <BedDouble size={20} />
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-600 transition group-hover:bg-purple-600 group-hover:text-white">
+                <BedDouble size={18} />
+              </div>
+              <span
+                className={`max-w-full truncate rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-bold ${roomSummary?.room_no
+                  ? "bg-emerald-100 text-emerald-800"
+                  : staySummary?.selection_status === "open"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-purple-50 text-purple-700"
+                  }`}
+              >
+                {roomBadge}
+              </span>
             </div>
-            <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${roomSummary?.room_no
-                ? "bg-emerald-100 text-emerald-800"
-                : staySummary?.selection_status === "open"
-                  ? "bg-amber-100 text-amber-800"
-                  : "bg-purple-50 text-purple-700"
-                }`}
-            >
-              {roomBadge}
-            </span>
+            <h4 className="mt-3 sm:mt-4 text-sm sm:text-base font-bold text-emerald-950">
+              Accommodation
+            </h4>
+            <p className="mt-1 text-[11px] sm:text-xs text-gray-500 line-clamp-2">
+              {roomSummary?.room_no
+                ? `${staySummary?.name || "Hotel Stay"} • ${roomSummary.type_label || "Assigned Room"} (${roomSummary.occupant_count}/${roomSummary.capacity} beds)`
+                : staySummary
+                  ? `${staySummary.name} • Tap to select your live room.`
+                  : `${hotelLabel}. View room allocation & roommates.`}
+            </p>
           </div>
-          <h4 className="mt-4 font-bold text-emerald-950">Accommodation</h4>
-          <p className="mt-1 text-xs text-gray-500">
-            {roomSummary?.room_no
-              ? `${staySummary?.name || "Hotel Stay"} • ${roomSummary.type_label || "Assigned Room"} (${roomSummary.occupant_count}/${roomSummary.capacity} beds)`
-              : staySummary
-                ? `${staySummary.name} • Tap to select your live room on the grid.`
-                : `${hotelLabel}. View room allocation & roommates.`}
-          </p>
-          <div className="mt-4 flex items-center text-xs font-semibold text-purple-600 transition group-hover:translate-x-1">
-            <span>{roomSummary?.room_no ? "View Room & Roommates" : "Select Room"}</span>
-            <ArrowRight size={14} className="ml-1" />
+          <div className="mt-3 sm:mt-4 flex items-center text-[11px] sm:text-xs font-semibold text-purple-600 transition group-hover:translate-x-1">
+            <span>{roomSummary?.room_no ? "View Room" : "Select Room"}</span>
+            <ArrowRight size={13} className="ml-1" />
           </div>
         </button>
+      </section>
+
+      {/* Broadcast Notices (Recent Messages Only) */}
+      <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+              <Megaphone size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-emerald-950 sm:text-base">
+                Broadcast Notices
+              </h3>
+              <p className="text-xs text-gray-500">
+                Recent messages from coordinators
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => navigate("/student/announcements")}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition"
+          >
+            <span>All Notices</span>
+            <ArrowRight size={13} />
+          </button>
+        </div>
+
+        {recentNotices.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-gray-200 bg-gray-50/70 p-4 text-center text-xs font-medium text-gray-500">
+            No recent broadcast messages yet.
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2.5">
+            {recentNotices.map((notice) => {
+              const cat = String(notice.category || "general").toLowerCase();
+              const badgeTone =
+                cat === "urgent"
+                  ? "bg-red-100 text-red-700"
+                  : cat === "logistics"
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-emerald-100 text-emerald-800";
+              return (
+                <button
+                  key={notice.id}
+                  type="button"
+                  onClick={() => navigate("/student/announcements")}
+                  className="w-full rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 text-left transition hover:bg-emerald-50/50 hover:border-emerald-200"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {notice.isPinned && (
+                        <Pin size={12} className="shrink-0 text-amber-600" />
+                      )}
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${badgeTone}`}>
+                        {cat}
+                      </span>
+                      <p className="truncate text-xs font-bold text-emerald-950">
+                        {notice.title}
+                      </p>
+                    </div>
+                    {notice.createdAt && (
+                      <span className="shrink-0 text-[10px] font-medium text-gray-400">
+                        {new Date(notice.createdAt).toLocaleString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-xs text-gray-600">
+                    {notice.content}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
               {/* Pre-Departure Readiness Checklist (hidden once 100% completed by the user) */}
