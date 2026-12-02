@@ -94,8 +94,8 @@ function StudentLayoutInner() {
             <Menu size={20} />
           </button>
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 font-extrabold text-white text-xs shadow-xs">
-              IV
+            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-xs ring-1 ring-emerald-900/10">
+              <img src="/icon-192.png" alt="IV Connect" className="h-full w-full object-contain" />
             </div>
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-sm text-emerald-950 tracking-tight">IV Connect</span>
@@ -155,8 +155,8 @@ function StudentLayoutInner() {
           {/* Drawer Header */}
           <div className="mb-5 flex items-center justify-between border-b border-gray-100 pb-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 font-extrabold text-white">
-                IV
+              <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-xs ring-1 ring-emerald-900/10">
+                <img src="/icon-192.png" alt="IV Connect" className="h-full w-full object-contain" />
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-emerald-950">IV Connect</h2>
@@ -265,8 +265,8 @@ function StudentLayoutInner() {
         <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col bg-white p-5 shadow-xs border-r border-gray-100 justify-between">
           <div>
             <div className="mb-7 flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 font-bold text-white shadow-xs">
-                IV
+              <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-white p-1 shadow-xs ring-1 ring-emerald-900/10">
+                <img src="/icon-192.png" alt="IV Connect" className="h-full w-full object-contain" />
               </div>
               <div>
                 <h2 className="text-lg font-bold text-emerald-900">IV Connect</h2>

@@ -6,7 +6,6 @@ import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLogoLoader from './components/common/AppLogoLoader';
 
-import LandingPage from './pages/LandingPage';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
 
@@ -83,8 +82,8 @@ function App() {
       <BrowserRouter>
         <Suspense fallback={<AppLogoLoader label="Loading IV Connect..." />}>
           <Routes>
-            {/* Public Landing & Authentication */}
-            <Route path="/" element={<LandingPage />} />
+            {/* Public Login & Authentication */}
+            <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/change-password" element={<ChangePassword />} />
 

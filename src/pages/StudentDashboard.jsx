@@ -543,7 +543,7 @@ function StudentDashboard() {
       )}
 
             {/* Coordinator & Support Notice */}
-            <section className="flex flex-col gap-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <section className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-5">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
                   <ShieldCheck size={20} />
@@ -557,14 +557,6 @@ function StudentDashboard() {
                   </p>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => navigate("/student/announcements")}
-                className="self-start rounded-xl bg-white px-4 py-2 text-xs font-bold text-emerald-800 shadow-sm ring-1 ring-emerald-200 transition hover:bg-emerald-100 sm:self-auto"
-              >
-                View Important Notices
-              </button>
             </section>
           </div>
           );
