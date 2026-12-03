@@ -10,6 +10,8 @@ import {
   Search,
 } from "lucide-react";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
+import { LinkifiedText } from "../features/updates/utils/linkifyText";
+import { getLinkAppMeta } from "../features/updates/utils/linkAppMeta";
 
 const CATEGORY_LABELS = {
   urgent: "Urgent",
@@ -178,7 +180,7 @@ export default function StudentAnnouncements() {
               </h3>
 
               <p className="mt-2 text-xs sm:text-sm leading-relaxed text-gray-600 whitespace-pre-line">
-                {item.content}
+                <LinkifiedText text={item.content} />
               </p>
 
               {item.instructions && (
@@ -186,22 +188,42 @@ export default function StudentAnnouncements() {
                   <p className="font-bold flex items-center gap-1.5 mb-1">
                     <ListChecks size={14} className="text-emerald-700" /> Instructions
                   </p>
-                  <p className="whitespace-pre-line">{item.instructions}</p>
+                  <p className="whitespace-pre-line">
+                    <LinkifiedText text={item.instructions} />
+                  </p>
                 </div>
               )}
 
-              {item.locationUrl && (
-                <div className="mt-4">
-                  <a
-                    href={item.locationUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-blue-700 transition"
-                  >
-                    <MapPin size={16} />
-                    <span>{item.locationName || "Open Location in Google Maps"}</span>
-                    <ExternalLink size={14} />
-                  </a>
+              {(item.locationUrl || item.actionUrl) && (
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {item.locationUrl && (
+                    <a
+                      href={item.locationUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-blue-700 transition"
+                    >
+                      <MapPin size={16} />
+                      <span>{item.locationName || "Open Location in Google Maps"}</span>
+                      <ExternalLink size={14} />
+                    </a>
+                  )}
+                  {item.actionUrl && (() => {
+                    const meta = getLinkAppMeta(item.actionUrl);
+                    const LinkIcon = meta.Icon;
+                    return (
+                      <a
+                        href={item.actionUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-sm transition ${meta.btnClass}`}
+                      >
+                        <LinkIcon size={16} />
+                        <span>{item.actionLabel || meta.defaultLabel}</span>
+                        <ExternalLink size={14} />
+                      </a>
+                    );
+                  })()}
                 </div>
               )}
 

@@ -187,6 +187,17 @@ export function triggerAnnouncementAlert(announcement, { onView } = {}) {
               Open Google Maps
             </a>
           )}
+          {announcement.actionUrl && (
+            <a
+              href={announcement.actionUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => toast.dismiss(t.id)}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#128C7E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#075E54]"
+            >
+              {announcement.actionLabel || 'Open Link'}
+            </a>
+          )}
           <button
             type="button"
             onClick={() => {

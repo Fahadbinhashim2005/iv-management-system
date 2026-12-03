@@ -101,6 +101,8 @@ router.get('/', async (req, res) => {
       locationUrl: row.location_url || null,
       locationLat: row.location_lat ?? null,
       locationLng: row.location_lng ?? null,
+      actionUrl: row.action_url || null,
+      actionLabel: row.action_label || null,
       playSound: row.play_sound !== false,
       author: row.author_name || row.profiles?.full_name || 'Faculty Coordinator',
       createdAt: row.created_at,
@@ -134,6 +136,8 @@ router.post('/', requireRole('coordinator', 'admin'), async (req, res) => {
       locationUrl = null,
       locationLat = null,
       locationLng = null,
+      actionUrl = null,
+      actionLabel = null,
       playSound = true,
     } = req.body || {};
 
@@ -185,25 +189,49 @@ router.post('/', requireRole('coordinator', 'admin'), async (req, res) => {
       locationName,
     });
 
-    const { data, error } = await sb
+    const cleanActionUrl =
+      typeof actionUrl === 'string' && /^https?:\/\//i.test(actionUrl.trim())
+        ? actionUrl.trim().slice(0, 1000)
+        : null;
+    const cleanActionLabel =
+      typeof actionLabel === 'string' && actionLabel.trim()
+        ? actionLabel.trim().slice(0, 80)
+        : null;
+
+    const insertPayload = {
+      visit_id: visitId || null,
+      title: cleanTitle,
+      content: cleanContent,
+      instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
+      category: cleanCategory,
+      is_pinned: Boolean(isPinned),
+      location_name: typeof locationName === 'string' && locationName.trim() ? locationName.trim() : null,
+      location_url: resolvedMapUrl,
+      location_lat: Number.isFinite(latNum) ? latNum : null,
+      location_lng: Number.isFinite(lngNum) ? lngNum : null,
+      action_url: cleanActionUrl,
+      action_label: cleanActionLabel,
+      play_sound: Boolean(playSound),
+      author_id: authorId,
+      author_name: req.user.name || 'Faculty Coordinator',
+    };
+
+    let { data, error } = await sb
       .from('announcements')
-      .insert({
-        visit_id: visitId || null,
-        title: cleanTitle,
-        content: cleanContent,
-        instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
-        category: cleanCategory,
-        is_pinned: Boolean(isPinned),
-        location_name: typeof locationName === 'string' && locationName.trim() ? locationName.trim() : null,
-        location_url: resolvedMapUrl,
-        location_lat: Number.isFinite(latNum) ? latNum : null,
-        location_lng: Number.isFinite(lngNum) ? lngNum : null,
-        play_sound: Boolean(playSound),
-        author_id: authorId,
-        author_name: req.user.name || 'Faculty Coordinator',
-      })
+      .insert(insertPayload)
       .select('*')
       .single();
+
+    if (error && (String(error.message || '').includes('action_url') || String(error.message || '').includes('action_label'))) {
+      const fallbackPayload = { ...insertPayload };
+      delete fallbackPayload.action_url;
+      delete fallbackPayload.action_label;
+      ({ data, error } = await sb
+        .from('announcements')
+        .insert(fallbackPayload)
+        .select('*')
+        .single());
+    }
 
     if (error) throw error;
 
@@ -219,6 +247,8 @@ router.post('/', requireRole('coordinator', 'admin'), async (req, res) => {
       locationUrl: data.location_url || null,
       locationLat: data.location_lat ?? null,
       locationLng: data.location_lng ?? null,
+      actionUrl: data.action_url || cleanActionUrl || null,
+      actionLabel: data.action_label || cleanActionLabel || null,
       playSound: data.play_sound !== false,
       author: data.author_name || req.user.name || 'Faculty Coordinator',
       createdAt: data.created_at,

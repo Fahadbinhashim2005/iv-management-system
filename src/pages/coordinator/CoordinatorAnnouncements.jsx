@@ -11,10 +11,13 @@ import {
   Volume2,
   ListChecks,
   RefreshCw,
+  Link2,
 } from "lucide-react";
 import { updatesApi } from "../../features/updates/api/updatesApi";
 import { fetchVapidStatus } from "../../utils/pushClient";
 import { markAnnouncementSeen } from "../../features/updates/hooks/useAnnouncementAlerts";
+import { LinkifiedText } from "../../features/updates/utils/linkifyText";
+import { getLinkAppMeta } from "../../features/updates/utils/linkAppMeta";
 
 const CATEGORY_LABELS = {
   urgent: "Urgent",
@@ -36,6 +39,8 @@ export default function CoordinatorAnnouncements() {
   const [locationUrl, setLocationUrl] = useState("");
   const [locationLat, setLocationLat] = useState(null);
   const [locationLng, setLocationLng] = useState(null);
+  const [actionLabel, setActionLabel] = useState("");
+  const [actionUrl, setActionUrl] = useState("");
   const [isPinned, setIsPinned] = useState(false);
   const [playSound, setPlaySound] = useState(true);
   const [pushReady, setPushReady] = useState(true);
@@ -95,6 +100,8 @@ export default function CoordinatorAnnouncements() {
         locationUrl: locationUrl.trim() || null,
         locationLat,
         locationLng,
+        actionLabel: actionLabel.trim() || null,
+        actionUrl: actionUrl.trim() || null,
         isPinned,
         playSound,
       });
@@ -107,6 +114,8 @@ export default function CoordinatorAnnouncements() {
       setLocationUrl("");
       setLocationLat(null);
       setLocationLng(null);
+      setActionLabel("");
+      setActionUrl("");
       setIsPinned(false);
 
       if (push && !push.configured) {
@@ -273,6 +282,31 @@ export default function CoordinatorAnnouncements() {
               />
             </div>
 
+            {/* External / Group Link */}
+            <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 space-y-2.5">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
+                <Link2 size={14} className="text-blue-700" />
+                Group or App Link (optional)
+              </span>
+
+              <input
+                type="text"
+                maxLength={80}
+                placeholder="Button label (e.g. Join WhatsApp Group, Open Drive Photos)"
+                value={actionLabel}
+                onChange={(e) => setActionLabel(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
+              />
+
+              <input
+                type="url"
+                placeholder="https://chat.whatsapp.com/... or any app link"
+                value={actionUrl}
+                onChange={(e) => setActionUrl(e.target.value)}
+                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
                 <input
@@ -392,7 +426,7 @@ export default function CoordinatorAnnouncements() {
                   </h4>
 
                   <p className="mt-1 text-xs text-gray-600 leading-relaxed whitespace-pre-line">
-                    {item.content}
+                    <LinkifiedText text={item.content} />
                   </p>
 
                   {item.instructions && (
@@ -400,22 +434,42 @@ export default function CoordinatorAnnouncements() {
                       <p className="font-bold flex items-center gap-1.5 mb-1">
                         <ListChecks size={14} className="text-emerald-700" /> Instructions
                       </p>
-                      <p className="whitespace-pre-line">{item.instructions}</p>
+                      <p className="whitespace-pre-line">
+                        <LinkifiedText text={item.instructions} />
+                      </p>
                     </div>
                   )}
 
-                  {item.locationUrl && (
+                  {(item.locationUrl || item.actionUrl) && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <a
-                        href={item.locationUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 transition"
-                      >
-                        <MapPin size={14} />
-                        <span>{item.locationName || "Open in Google Maps"}</span>
-                        <ExternalLink size={12} />
-                      </a>
+                      {item.locationUrl && (
+                        <a
+                          href={item.locationUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700 transition"
+                        >
+                          <MapPin size={14} />
+                          <span>{item.locationName || "Open in Google Maps"}</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                      {item.actionUrl && (() => {
+                        const meta = getLinkAppMeta(item.actionUrl);
+                        const LinkIcon = meta.Icon;
+                        return (
+                          <a
+                            href={item.actionUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${meta.btnClass}`}
+                          >
+                            <LinkIcon size={14} />
+                            <span>{item.actionLabel || meta.defaultLabel}</span>
+                            <ExternalLink size={12} />
+                          </a>
+                        );
+                      })()}
                     </div>
                   )}
 
