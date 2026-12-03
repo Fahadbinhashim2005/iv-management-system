@@ -74,28 +74,41 @@ export async function removeSubscription(sb, { userId, endpoint }) {
     .eq('endpoint', cleanEndpoint);
 }
 
-async function deliverToRows(sb, rows, payloadObj) {
+async function deliverToRows(sb, rows, buildPayload, options = {}) {
   if (!ensureVapidConfigured()) {
-    return { sent: 0, removed: 0, configured: false };
+    return { sent: 0, failed: 0, removed: 0, totalTargets: (rows || []).length, configured: false };
   }
-  const jsonPayload = JSON.stringify(payloadObj);
   let sent = 0;
+  let failed = 0;
   const staleIds = [];
+  const urgency = options.urgency || 'normal';
+  const ttl = Number.isFinite(options.ttl) ? options.ttl : 86400;
 
   await Promise.all(
     (rows || []).map(async (row) => {
       try {
+        const payloadObj = typeof buildPayload === 'function' ? buildPayload(row) : buildPayload;
         await webpush.sendNotification(
           {
             endpoint: row.endpoint,
             keys: { p256dh: row.p256dh, auth: row.auth },
           },
-          jsonPayload
+          JSON.stringify(payloadObj),
+          {
+            TTL: ttl,
+            urgency,
+          }
         );
         sent++;
       } catch (err) {
         if (err?.statusCode === 404 || err?.statusCode === 410) {
           staleIds.push(row.id);
+        } else {
+          failed++;
+          console.warn(
+            `[WebPush Delivery Error] user=${row.user_id || 'unknown'} status=${err?.statusCode || 'ERR'}:`,
+            err?.message || err
+          );
         }
       }
     })
@@ -105,15 +118,30 @@ async function deliverToRows(sb, rows, payloadObj) {
     await sb.from('push_subscriptions').delete().in('id', staleIds).catch(() => {});
   }
 
-  return { sent, removed: staleIds.length, configured: true };
+  return {
+    sent,
+    failed,
+    removed: staleIds.length,
+    totalTargets: (rows || []).length,
+    configured: true,
+  };
+}
+
+function resolveNotificationUrlForRole(role) {
+  const clean = String(role || 'student').toLowerCase();
+  if (clean === 'coordinator') return '/coordinator/announcements';
+  if (clean === 'admin') return '/admin/dashboard';
+  return '/student/announcements';
 }
 
 export async function sendBroadcastAnnouncementPush(sb, announcement) {
-  if (!sb || !isPushConfigured()) return { sent: 0, removed: 0, configured: false };
+  if (!sb || !isPushConfigured()) {
+    return { sent: 0, failed: 0, removed: 0, totalTargets: 0, configured: false };
+  }
 
   let query = sb
     .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth');
+    .select('id, user_id, role, endpoint, p256dh, auth');
 
   if (announcement?.visitId) {
     const { data: enrollments } = await sb
@@ -130,35 +158,57 @@ export async function sendBroadcastAnnouncementPush(sb, announcement) {
   }
 
   const { data: rows, error } = await query;
-  if (error || !rows || rows.length === 0) {
-    return { sent: 0, removed: 0, configured: true };
+  if (error) {
+    console.warn('[WebPush Query Error]:', error.message);
+    return { sent: 0, failed: 0, removed: 0, totalTargets: 0, configured: true };
+  }
+  if (!rows || rows.length === 0) {
+    return { sent: 0, failed: 0, removed: 0, totalTargets: 0, configured: true };
   }
 
-  const prefix = String(announcement?.category || '').toLowerCase() === 'urgent' ? 'URGENT: ' : '';
-  return deliverToRows(sb, rows, {
-    title: `${prefix}${announcement?.title || 'IV Connect Update'}`,
-    body: String(announcement?.content || '').slice(0, 180),
-    category: announcement?.category || 'general',
-    tag: `announcement-${announcement?.id || Date.now()}`,
-    url: '/student/announcements',
-  });
+  const isUrgent = String(announcement?.category || '').toLowerCase() === 'urgent';
+  const prefix = isUrgent ? 'URGENT: ' : '';
+  const bodyText = announcement?.locationName
+    ? `${String(announcement?.content || '').slice(0, 140)} — ${announcement.locationName}`
+    : String(announcement?.content || '').slice(0, 180);
+
+  return deliverToRows(
+    sb,
+    rows,
+    (row) => ({
+      title: `${prefix}${announcement?.title || 'IV Connect Update'}`,
+      body: bodyText,
+      category: announcement?.category || 'general',
+      playSound: announcement?.playSound !== false,
+      tag: `announcement-${announcement?.id || Date.now()}`,
+      url: resolveNotificationUrlForRole(row.role),
+    }),
+    { urgency: isUrgent ? 'high' : 'normal', ttl: 86400 }
+  );
 }
 
 export async function sendTestPushToUser(sb, userId) {
-  if (!sb || !isPushConfigured()) return { sent: 0, removed: 0, configured: false };
+  if (!sb || !isPushConfigured()) {
+    return { sent: 0, failed: 0, removed: 0, totalTargets: 0, configured: false };
+  }
   const { data: rows, error } = await sb
     .from('push_subscriptions')
-    .select('id, endpoint, p256dh, auth')
+    .select('id, user_id, role, endpoint, p256dh, auth')
     .eq('user_id', userId);
   if (error || !rows || rows.length === 0) {
-    return { sent: 0, removed: 0, configured: true };
+    return { sent: 0, failed: 0, removed: 0, totalTargets: 0, configured: true };
   }
 
-  return deliverToRows(sb, rows, {
-    title: 'IV Connect Alerts Active',
-    body: 'You will receive bus departure and coordinator notices here.',
-    category: 'info',
-    tag: `test-${userId}`,
-    url: '/student/announcements',
-  });
+  return deliverToRows(
+    sb,
+    rows,
+    (row) => ({
+      title: 'IV Connect Alerts Active',
+      body: 'You will receive bus departure and coordinator notices here.',
+      category: 'info',
+      tag: `test-${userId}`,
+      url: resolveNotificationUrlForRole(row.role),
+    }),
+    { urgency: 'high', ttl: 3600 }
+  );
 }

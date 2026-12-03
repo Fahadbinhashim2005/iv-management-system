@@ -100,18 +100,28 @@ self.addEventListener('push', (event) => {
   }
 
   const isUrgent = String(payload.category || '').toLowerCase() === 'urgent';
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      tag: payload.tag || 'iv-connect-alert',
-      renotify: true,
-      requireInteraction: isUrgent,
-      vibrate: isUrgent ? [200, 100, 200, 100, 200] : [150, 75, 150],
-      data: { url: payload.url || '/student/announcements' },
+  const showPromise = self.registration.showNotification(payload.title, {
+    body: payload.body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: payload.tag || 'iv-connect-alert',
+    renotify: true,
+    silent: payload.playSound === false,
+    requireInteraction: isUrgent,
+    vibrate: payload.playSound === false ? undefined : isUrgent ? [200, 100, 200, 100, 200] : [150, 75, 150],
+    data: { url: payload.url || '/student/announcements' },
+  });
+
+  const notifyClientsPromise = self.clients
+    .matchAll({ type: 'window', includeUncontrolled: true })
+    .then((clientList) => {
+      for (const client of clientList) {
+        client.postMessage({ type: 'IV_PUSH_ANNOUNCEMENT', payload });
+      }
     })
-  );
+    .catch(() => {});
+
+  event.waitUntil(Promise.all([showPromise, notifyClientsPromise]));
 });
 
 self.addEventListener('notificationclick', (event) => {

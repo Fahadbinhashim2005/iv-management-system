@@ -91,6 +91,14 @@ export async function getExistingPushSubscription() {
   }
 }
 
+function arraysEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 export async function subscribeToWebPush() {
   if (!isPushSupported()) {
     throw new Error("Push notifications require a supported browser or installed Home Screen app.");
@@ -113,20 +121,34 @@ export async function subscribeToWebPush() {
   const registration = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
 
+  const expectedKeyBytes = urlBase64ToUint8Array(publicKey);
   let subscription = await registration.pushManager.getSubscription();
+
+  if (subscription?.options?.applicationServerKey) {
+    const existingBytes = new Uint8Array(subscription.options.applicationServerKey);
+    if (!arraysEqual(existingBytes, expectedKeyBytes)) {
+      await subscription.unsubscribe().catch(() => {});
+      subscription = null;
+    }
+  }
+
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
+      applicationServerKey: expectedKeyBytes,
     });
   }
 
   const token = await getAuthToken();
+  if (!token) {
+    return { subscribed: false, permission, serverConfigured: true };
+  }
+
   const res = await fetch(`${API_BASE}/push/subscribe`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ subscription: subscription.toJSON() }),
   });
@@ -137,4 +159,21 @@ export async function subscribeToWebPush() {
   }
 
   return { subscribed: true, permission, serverConfigured: true, subscription };
+}
+
+const syncedUsersThisSession = new Set();
+
+export async function syncPushSubscriptionIfGranted(userId) {
+  if (!userId || !isPushSupported()) return;
+  if (Notification.permission !== "granted") return;
+  if (syncedUsersThisSession.has(userId)) return;
+
+  try {
+    const res = await subscribeToWebPush();
+    if (res?.subscribed) {
+      syncedUsersThisSession.add(userId);
+    }
+  } catch {
+    // Non-fatal background sync failure; user can retry from Permissions
+  }
 }

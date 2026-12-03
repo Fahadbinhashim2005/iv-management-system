@@ -224,12 +224,18 @@ router.post('/', requireRole('coordinator', 'admin'), async (req, res) => {
       createdAt: data.created_at,
     };
 
-    // Fire-and-forget Web Push notification to subscribed students/staff
-    sendBroadcastAnnouncementPush(sb, responseAnnouncement).catch(() => {});
+    // Send Web Push notification to subscribed students/staff and return delivery metrics
+    let pushResult = { sent: 0, failed: 0, totalTargets: 0, configured: false };
+    try {
+      pushResult = await sendBroadcastAnnouncementPush(sb, responseAnnouncement);
+    } catch (pushErr) {
+      console.warn('[Announcements Push Error]:', pushErr?.message || pushErr);
+    }
 
     return res.status(201).json({
       ok: true,
       data: responseAnnouncement,
+      push: pushResult,
     });
   } catch (err) {
     console.error('[Announcements Create Error]:', err);

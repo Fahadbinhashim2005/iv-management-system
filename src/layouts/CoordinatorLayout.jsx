@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -25,6 +25,7 @@ import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
 import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 import { useSwipePageNav } from "../hooks/useSwipePageNav";
+import { syncPushSubscriptionIfGranted } from "../utils/pushClient";
 
 const navItems = [
   { to: "/coordinator/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -59,6 +60,10 @@ function CoordinatorLayoutInner() {
   useSwipePageNav(COORDINATOR_SWIPE_ROUTES, { disabled: mobileMenuOpen || sosOpen });
   const navigate = useNavigate();
   const { profile, user, logout } = useAuth();
+
+  useEffect(() => {
+    void syncPushSubscriptionIfGranted(user?.id);
+  }, [user?.id]);
 
   const staffName =
     profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Coordinator";

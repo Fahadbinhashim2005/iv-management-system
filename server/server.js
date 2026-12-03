@@ -18,6 +18,7 @@ import announcementsRouter from './routes/announcements.js';
 import roomsRouter from './routes/rooms.js';
 import pushRouter from './routes/push.js';
 import transportRouter from './routes/transport.js';
+import { isPushConfigured } from './services/pushService.js';
 
 dotenv.config();
 
@@ -228,6 +229,7 @@ export function createApp({ env = process.env } = {}) {
       service: 'IV Connect Core API',
       version: '2.3.0',
       supabaseAdminReady: Boolean(supabaseAdmin),
+      pushConfigured: isPushConfigured(),
       timestamp: new Date().toISOString(),
     });
   });

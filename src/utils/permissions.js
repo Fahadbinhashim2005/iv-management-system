@@ -119,8 +119,15 @@ export async function requestNotificationPermission() {
 
   try {
     if (isPushSupported()) {
-      await subscribeToWebPush();
-      return { status: "granted" };
+      const subRes = await subscribeToWebPush();
+      if (subRes && subRes.serverConfigured === false) {
+        return {
+          status: "granted",
+          serverConfigured: false,
+          error: "Permission allowed, but server VAPID push keys are not configured yet.",
+        };
+      }
+      return { status: "granted", serverConfigured: true };
     }
     const res = await Notification.requestPermission();
     return { status: res === "granted" ? "granted" : "denied" };

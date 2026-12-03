@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { updatesApi } from "../../features/updates/api/updatesApi";
+import { fetchVapidStatus } from "../../utils/pushClient";
 
 const CATEGORY_LABELS = {
   urgent: "Urgent",
@@ -36,6 +37,13 @@ export default function CoordinatorAnnouncements() {
   const [locationLng, setLocationLng] = useState(null);
   const [isPinned, setIsPinned] = useState(false);
   const [playSound, setPlaySound] = useState(true);
+  const [pushReady, setPushReady] = useState(true);
+
+  useEffect(() => {
+    fetchVapidStatus()
+      .then((res) => setPushReady(Boolean(res?.configured)))
+      .catch(() => {});
+  }, []);
 
   const loadAnnouncements = useCallback(async () => {
     try {
@@ -77,7 +85,7 @@ export default function CoordinatorAnnouncements() {
     if (!newTitle.trim() || !newContent.trim()) return;
     setSubmitting(true);
     try {
-      const created = await updatesApi.broadcast({
+      const { announcement: created, push } = await updatesApi.broadcastWithStatus({
         title: newTitle.trim(),
         category: newCategory,
         content: newContent.trim(),
@@ -98,7 +106,15 @@ export default function CoordinatorAnnouncements() {
       setLocationLat(null);
       setLocationLng(null);
       setIsPinned(false);
-      toast.success("Notice published. Students see it within a few seconds while the app is open.");
+
+      if (push && !push.configured) {
+        setPushReady(false);
+        toast.success("Notice published in app. (Server VAPID push keys not configured yet)");
+      } else if (push && push.sent > 0) {
+        toast.success(`Notice published! Push notification sent to ${push.sent} device(s).`);
+      } else {
+        toast.success("Notice published. Subscribed users receive push alerts automatically.");
+      }
     } catch (err) {
       toast.error(err.message || "Failed to broadcast notice");
     } finally {
@@ -148,6 +164,16 @@ export default function CoordinatorAnnouncements() {
           <RefreshCw size={14} /> Refresh
         </button>
       </div>
+
+      {!pushReady && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950">
+          <strong>Background Push Setup Needed:</strong> Server{" "}
+          <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">VAPID_PUBLIC_KEY</code>{" "}
+          and{" "}
+          <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">VAPID_PRIVATE_KEY</code>{" "}
+          must be set on Railway for closed-app push notifications to reach installed devices.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[430px_minmax(0,1fr)]">
         {/* Post Form Card */}

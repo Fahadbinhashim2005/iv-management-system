@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -25,6 +25,7 @@ import Avatar from "../components/Avatar";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 import { useSwipePageNav } from "../hooks/useSwipePageNav";
+import { syncPushSubscriptionIfGranted } from "../utils/pushClient";
 
 const STUDENT_SWIPE_ROUTES = [
   "/student/dashboard",
@@ -63,6 +64,10 @@ function StudentLayoutInner() {
   const navigate = useNavigate();
   const { profile, user, logout } = useAuth();
   const { unreadCount } = useAnnouncementAlerts({ pollIntervalMs: 5000, enableAlerts: true });
+
+  useEffect(() => {
+    void syncPushSubscriptionIfGranted(user?.id);
+  }, [user?.id]);
 
   const studentName =
     profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Student";

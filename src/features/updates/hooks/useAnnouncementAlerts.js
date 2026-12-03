@@ -127,12 +127,24 @@ export function useAnnouncementAlerts({
     document.addEventListener('visibilitychange', onFocus);
     window.addEventListener('focus', onFocus);
 
+    const onSwMessage = (event) => {
+      if (event?.data?.type === 'IV_PUSH_ANNOUNCEMENT') {
+        fetchUpdates();
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', onSwMessage);
+    }
+
     return () => {
       mountedRef.current = false;
       clearTimeout(initTimer);
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onFocus);
       window.removeEventListener('focus', onFocus);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', onSwMessage);
+      }
     };
   }, [fetchUpdates, pollIntervalMs, shouldPoll]);
 

@@ -173,17 +173,21 @@ export function triggerAnnouncementAlert(announcement, { onView } = {}) {
     { duration: 9000 }
   );
 
-  // 2. OS / Phone Browser Notification
+  // 2. OS / Phone Browser & Service Worker Notification
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     const bodyText = announcement.locationName
       ? `${announcement.content} — Location: ${announcement.locationName}`
       : announcement.content;
+    const title = `IV Connect • ${announcement.title}`;
+    const isUrgent = announcement.category === 'urgent';
 
     try {
-      const notif = new Notification(`IV Connect • ${announcement.title}`, {
+      const notif = new Notification(title, {
         body: bodyText,
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
         tag: `iv-announcement-${announcement.id}`,
-        requireInteraction: announcement.category === 'urgent',
+        requireInteraction: isUrgent,
       });
       notif.onclick = () => {
         window.focus();
@@ -195,7 +199,21 @@ export function triggerAnnouncementAlert(announcement, { onView } = {}) {
         notif.close();
       };
     } catch {
-      // Ignore environments requiring ServiceWorkerRegistration.showNotification
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification(title, {
+              body: bodyText,
+              icon: '/icon-192.png',
+              badge: '/icon-192.png',
+              tag: `iv-announcement-${announcement.id}`,
+              renotify: true,
+              requireInteraction: isUrgent,
+              data: { url: '/student/announcements' },
+            })
+          )
+          .catch(() => {});
+      }
     }
   }
 }

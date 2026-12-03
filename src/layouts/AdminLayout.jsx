@@ -29,6 +29,7 @@ import Avatar from "../components/Avatar";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient";
+import { syncPushSubscriptionIfGranted } from "../utils/pushClient";
 
 const adminNavItems = [
   { to: "/admin/dashboard", label: "System Overview", icon: LayoutDashboard },
@@ -53,6 +54,10 @@ export default function AdminLayout() {
   const [hasLiveDbSession, setHasLiveDbSession] = useState(true);
   const navigate = useNavigate();
   const { profile, user, session, logout } = useAuth();
+
+  useEffect(() => {
+    void syncPushSubscriptionIfGranted(user?.id);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
