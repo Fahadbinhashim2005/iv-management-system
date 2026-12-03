@@ -16,6 +16,9 @@ import {
   UserX,
   Edit3,
   Trash2,
+  RefreshCw,
+  Users,
+  ShieldCheck,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "../../services/api";
@@ -279,27 +282,103 @@ export default function AdminCoordinators() {
     return name.toLowerCase().includes(s) || dept.toLowerCase().includes(s) || (c.email || "").toLowerCase().includes(s);
   });
 
+  const facultyCount = approvedCoordinators.filter(
+    (c) => String(c.coordinator_type || "faculty").toLowerCase() !== "student"
+  ).length;
+  const studentLeadCount = approvedCoordinators.filter(
+    (c) => String(c.coordinator_type || "").toLowerCase() === "student"
+  ).length;
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Faculty Governance & Security</p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Coordinator Access & Directory
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Faculty &amp; Coordinators
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Approve faculty coordinator sign-ins and manage tour operational officers.
+            Approve coordinator sign-ins and manage tour officers.
           </p>
         </div>
 
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={loadAllData}
+            disabled={loading}
+            aria-label="Refresh coordinators"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs transition hover:bg-gray-50 active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            aria-label="Appoint coordinator"
+            title="Appoint Coordinator"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
+          >
+            <Plus size={16} />
+            <span className="hidden sm:inline">Appoint</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Single-Row KPI Strip */}
+      <div className="grid grid-cols-4 gap-2 sm:gap-3">
         <button
           type="button"
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-emerald-800 px-5 py-3 text-xs font-bold text-white shadow-md hover:bg-emerald-900 active:scale-95 transition self-start sm:self-auto"
+          onClick={() => setActiveTab("approved")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
         >
-          <Plus size={16} />
-          <span>Appoint Coordinator</span>
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Approved</span>
+            <Users size={14} className="shrink-0 text-emerald-700" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{approvedCoordinators.length}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Active</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("approved")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Faculty</span>
+            <ShieldCheck size={14} className="shrink-0 text-blue-700" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{facultyCount}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Staff</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("approved")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Leads</span>
+            <UserCheck size={14} className="shrink-0 text-purple-700" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{studentLeadCount}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Student</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("requests")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-amber-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Pending</span>
+            <Clock size={14} className="shrink-0 text-amber-600" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-amber-700">{pendingRequests.length}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Queue</p>
         </button>
       </div>
 
@@ -319,15 +398,15 @@ export default function AdminCoordinators() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex border-b border-gray-200">
+      {/* Tabs (Single Sliding Row) */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
         <button
           type="button"
           onClick={() => setActiveTab("requests")}
-          className={`py-3 px-5 text-xs font-bold uppercase tracking-wider border-b-2 transition flex items-center gap-2 ${
+          className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition flex items-center gap-2 ${
             activeTab === "requests"
-              ? "border-emerald-700 text-emerald-950 font-black"
-              : "border-transparent text-gray-400 hover:text-gray-700"
+              ? "bg-emerald-800 text-white shadow-xs"
+              : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50"
           }`}
         >
           <span>Pending Requests</span>
@@ -341,10 +420,10 @@ export default function AdminCoordinators() {
         <button
           type="button"
           onClick={() => setActiveTab("approved")}
-          className={`py-3 px-5 text-xs font-bold uppercase tracking-wider border-b-2 transition flex items-center gap-2 ${
+          className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition flex items-center gap-2 ${
             activeTab === "approved"
-              ? "border-emerald-700 text-emerald-950 font-black"
-              : "border-transparent text-gray-400 hover:text-gray-700"
+              ? "bg-emerald-800 text-white shadow-xs"
+              : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50"
           }`}
         >
           <span>Approved Coordinators ({approvedCoordinators.length})</span>

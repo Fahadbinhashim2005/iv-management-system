@@ -167,34 +167,36 @@ export default function AdminVisits() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-emerald-800">Master Institutional Registry</p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Tour Master Programs
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Tour Programs
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Manage program overview metadata, authorization status, and coordinator assignments.
+            Manage program overview metadata and authorization status.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={() => navigate("/admin/itineraries")}
-            className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-bold text-emerald-900 shadow-xs hover:bg-emerald-50"
+            aria-label="Open Itinerary Builder"
+            title="Itinerary Builder"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-800 shadow-xs hover:bg-emerald-50 active:scale-95 transition"
           >
-            <Map size={15} />
-            <span>Itinerary Builder</span>
+            <Map size={16} />
           </button>
 
           <button
             type="button"
             onClick={openCreateModal}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-800 to-emerald-900 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:from-emerald-700 hover:to-emerald-800 active:scale-95"
+            aria-label="Create new tour program"
+            title="New Program"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
           >
-            <Plus size={16} className="text-amber-300" />
-            <span>Create New Program</span>
+            <Plus size={15} />
+            <span className="hidden sm:inline">New Program</span>
           </button>
         </div>
       </div>

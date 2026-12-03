@@ -169,74 +169,87 @@ export default function AdminFinances() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-emerald-800">Financial Governance</p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Tour Budgets &amp; Sanction Ledgers
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Budgets &amp; Sanctions
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Industrial Visit 2026 — Rajasthan &amp; Delhi expenditure and tranche records.
+            Tour expenditure and disbursement tranche records.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={openBudgetModal}
-            className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-bold text-emerald-900 shadow-xs hover:bg-emerald-50"
+            aria-label="Edit budget summary"
+            title="Edit Budget"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-900 shadow-xs hover:bg-emerald-50 active:scale-95 transition"
           >
-            <Edit3 size={14} />
-            <span>Edit Budget</span>
+            <Edit3 size={16} />
           </button>
 
           <button
             type="button"
             onClick={handleExportLedger}
             disabled={tranches.length === 0}
-            className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-700 shadow-xs hover:bg-gray-50 disabled:opacity-50"
+            aria-label="Export financial ledger CSV"
+            title="Export CSV"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-xs hover:bg-emerald-100 active:scale-95 transition disabled:opacity-50"
           >
-            <Download size={14} className="text-emerald-800" />
-            <span>Export CSV</span>
+            <Download size={16} />
           </button>
 
           <button
             type="button"
             onClick={openCreateTranche}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-900 active:scale-95"
+            aria-label="Add disbursement tranche"
+            title="Add Tranche"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
           >
-            <Plus size={15} className="text-amber-300" />
-            <span>Add Tranche</span>
+            <Plus size={15} />
+            <span className="hidden sm:inline">Add Tranche</span>
           </button>
         </div>
       </div>
 
-      {/* Summary KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Total Sanctioned</span>
-          <p className="mt-2 text-2xl font-black text-emerald-950 sm:text-3xl">
+      {/* Single-Row Summary KPI Cards */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="rounded-2xl bg-white p-3 sm:p-5 shadow-sm ring-1 ring-gray-100 min-w-0">
+          <span className="block truncate text-[9px] sm:text-xs font-bold uppercase tracking-wider text-gray-400">
+            Sanctioned
+          </span>
+          <p className="mt-1.5 sm:mt-2 truncate text-base sm:text-3xl font-black text-emerald-950">
             {formatINR(budget.totalSanctioned)}
           </p>
-          <p className="mt-1 text-xs text-emerald-700 font-semibold">Click Edit Budget to configure</p>
+          <p className="mt-0.5 truncate text-[10px] sm:text-xs text-emerald-700 font-semibold">
+            Approved cap
+          </p>
         </div>
 
-        <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Committed &amp; Disbursed</span>
-          <p className="mt-2 text-2xl font-black text-blue-900 sm:text-3xl">
+        <div className="rounded-2xl bg-white p-3 sm:p-5 shadow-sm ring-1 ring-gray-100 min-w-0">
+          <span className="block truncate text-[9px] sm:text-xs font-bold uppercase tracking-wider text-gray-400">
+            Committed
+          </span>
+          <p className="mt-1.5 sm:mt-2 truncate text-base sm:text-3xl font-black text-blue-900">
             {formatINR(totalCommitted)}
           </p>
-          <p className="mt-1 text-xs text-gray-500">
-            Base ({formatINR(budget.committedBase)}) + Tranches ({formatINR(tranchesSum)})
+          <p className="mt-0.5 truncate text-[10px] sm:text-xs text-gray-500">
+            {tranches.length} tranche{tranches.length === 1 ? "" : "s"}
           </p>
         </div>
 
-        <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100">
-          <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Available Reserves</span>
-          <p className="mt-2 text-2xl font-black text-amber-700 sm:text-3xl">
+        <div className="rounded-2xl bg-white p-3 sm:p-5 shadow-sm ring-1 ring-gray-100 min-w-0">
+          <span className="block truncate text-[9px] sm:text-xs font-bold uppercase tracking-wider text-gray-400">
+            Reserve
+          </span>
+          <p className="mt-1.5 sm:mt-2 truncate text-base sm:text-3xl font-black text-amber-700">
             {formatINR(availableReserve)}
           </p>
-          <p className="mt-1 text-xs text-gray-500">{budget.notes || "Institutional buffer"}</p>
+          <p className="mt-0.5 truncate text-[10px] sm:text-xs text-gray-500">
+            Balance
+          </p>
         </div>
       </div>
 

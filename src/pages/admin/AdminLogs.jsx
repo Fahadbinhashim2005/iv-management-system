@@ -135,36 +135,37 @@ export default function AdminLogs() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-emerald-800">System Governance &amp; Audit Trail</p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Security &amp; Operational Audit Logs
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Security &amp; Audit Logs
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Live database trail of itinerary changes, room allocations, and administrative approvals.
+            Live database trail of itinerary changes, room allocations, and approvals.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={loadLogs}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-700 shadow-xs hover:bg-gray-50 disabled:opacity-60"
+            aria-label="Refresh audit logs"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs hover:bg-gray-50 active:scale-95 transition disabled:opacity-60"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            <span>Refresh</span>
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           </button>
 
           <button
             type="button"
             onClick={handleExportLogs}
             disabled={filtered.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-bold text-gray-700 shadow-xs hover:bg-gray-50 disabled:opacity-50"
+            aria-label="Export audit logs CSV"
+            title="Export CSV"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-xs hover:bg-emerald-100 active:scale-95 transition disabled:opacity-50"
           >
-            <Download size={15} className="text-emerald-800" />
-            <span>Export CSV</span>
+            <Download size={16} />
           </button>
         </div>
       </div>

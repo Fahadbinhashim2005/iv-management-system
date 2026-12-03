@@ -461,10 +461,7 @@ export default function AdminTransport() {
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-            Admin Travel &amp; Seating Control
-          </p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
             Transport Allocation
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-500">

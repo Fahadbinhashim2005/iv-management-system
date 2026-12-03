@@ -108,34 +108,36 @@ export default function AdminLogistics() {
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-emerald-800">Vendor Management</p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Fleet &amp; Hospitality Contracts
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Fleet &amp; Vendor Contracts
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Record transport, train/bus, and hotel agreements as bookings are finalized.
+            Record transport and hotel agreements as bookings are finalized.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           <button
             type="button"
             onClick={() => navigate("/admin/rooms")}
-            className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-xs font-bold text-emerald-900 shadow-xs hover:bg-emerald-50"
+            aria-label="Go to Room Allocation"
+            title="Room Allocation"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-white text-emerald-800 shadow-xs hover:bg-emerald-50 active:scale-95 transition"
           >
-            <BedDouble size={15} />
-            <span>Room Allocation</span>
+            <BedDouble size={16} />
           </button>
 
           <button
             type="button"
             onClick={openCreate}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-800 px-5 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-900 active:scale-95"
+            aria-label="Add vendor contract"
+            title="Add Contract"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
           >
             <Plus size={15} />
-            <span>Add Contract</span>
+            <span className="hidden sm:inline">Add Contract</span>
           </button>
         </div>
       </div>

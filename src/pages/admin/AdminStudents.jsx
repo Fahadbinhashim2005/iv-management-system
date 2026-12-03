@@ -20,6 +20,10 @@ import {
   FileSpreadsheet,
   Edit3,
   Trash2,
+  RefreshCw,
+  Users,
+  GraduationCap,
+  HeartPulse,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "../../services/api";
@@ -413,41 +417,143 @@ export default function AdminStudents() {
     return (a.full_name || "").toLowerCase().includes(s) || (a.email || "").toLowerCase().includes(s) || roll.toLowerCase().includes(s);
   });
 
-  const unsetGenderCount = approvedStudents.filter((s) => !s.gender).length;
+  const boysCount = approvedStudents.filter((s) => (s.gender || "").toLowerCase() === "male").length;
+  const girlsCount = approvedStudents.filter((s) => (s.gender || "").toLowerCase() === "female").length;
+
+  const handleExportApprovedCsv = () => {
+    if (filteredApproved.length === 0) {
+      toast("No approved students in current view.", { icon: "ℹ️" });
+      return;
+    }
+    downloadCsvFile(
+      `IV2026_Students_${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Name", "Roll No", "Email", "Department", "Batch", "Semester", "Gender", "Phone", "Status"],
+      filteredApproved.map((s) => [
+        s.full_name || "",
+        s.roll_no || s.student_details?.roll_no || s.roll_number || "",
+        s.email || "",
+        s.department || s.student_details?.department || "",
+        s.batch || "",
+        s.semester ?? "",
+        s.gender || "Unset",
+        s.phone || "",
+        s.is_active === false ? "Deactivated" : "Approved",
+      ])
+    );
+    toast.success(`Exported ${filteredApproved.length} student(s) to CSV.`);
+  };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Student Identity & Authorization</p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Student Access Approval Queue
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Students List
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Review incoming student sign-in requests, authorize access, and manage student rosters.
+            Review sign-in requests and manage approved students.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:bg-emerald-900 active:scale-95 transition"
+            onClick={loadAllData}
+            disabled={loading}
+            aria-label="Refresh students"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs transition hover:bg-gray-50 active:scale-95 disabled:opacity-60"
           >
-            <UserPlus size={15} />
-            <span>Add Student</span>
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportApprovedCsv}
+            aria-label="Export students CSV"
+            title="Export CSV"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-xs transition hover:bg-emerald-100 active:scale-95"
+          >
+            <Download size={16} />
           </button>
 
           <button
             type="button"
             onClick={() => setShowBulkModal(true)}
-            className="flex items-center gap-1.5 rounded-xl bg-white border border-gray-200 px-4 py-2.5 text-xs font-bold text-gray-800 shadow-xs hover:bg-gray-50 active:scale-95 transition"
+            aria-label="Bulk upload CSV"
+            title="Bulk CSV"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-800 shadow-xs transition hover:bg-gray-50 active:scale-95"
           >
-            <Upload size={15} className="text-emerald-700" />
-            <span>Bulk CSV</span>
+            <Upload size={16} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            aria-label="Add student"
+            title="Add Student"
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
+          >
+            <UserPlus size={15} />
+            <span className="hidden sm:inline">Add</span>
           </button>
         </div>
+      </div>
+
+      {/* Single-Row KPI Strip */}
+      <div className="grid grid-cols-4 gap-2 sm:gap-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("approved")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Approved</span>
+            <Users size={14} className="shrink-0 text-emerald-700" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{approvedStudents.length}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Students</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("approved")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Boys</span>
+            <GraduationCap size={14} className="shrink-0 text-blue-700" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{boysCount}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Male</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("approved")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Girls</span>
+            <HeartPulse size={14} className="shrink-0 text-pink-600" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-emerald-950">{girlsCount}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Female</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("requests")}
+          className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-amber-200"
+        >
+          <div className="flex items-center justify-between gap-1 text-gray-500">
+            <span className="truncate text-[9px] sm:text-[11px] font-bold uppercase tracking-wider">Pending</span>
+            <Clock size={14} className="shrink-0 text-amber-600" />
+          </div>
+          <p className="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-black text-amber-700">{pendingRequests.length}</p>
+          <p className="mt-0.5 truncate text-[9px] sm:text-[11px] text-gray-500">Queue</p>
+        </button>
       </div>
 
       {loadError && (
@@ -466,15 +572,15 @@ export default function AdminStudents() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex border-b border-gray-200">
+      {/* Tabs (Single Sliding Row) */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
         <button
           type="button"
           onClick={() => setActiveTab("requests")}
-          className={`py-3 px-5 text-xs font-bold uppercase tracking-wider border-b-2 transition flex items-center gap-2 ${
+          className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition flex items-center gap-2 ${
             activeTab === "requests"
-              ? "border-emerald-700 text-emerald-950 font-black"
-              : "border-transparent text-gray-400 hover:text-gray-700"
+              ? "bg-emerald-800 text-white shadow-xs"
+              : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50"
           }`}
         >
           <span>Pending Requests</span>
@@ -488,38 +594,27 @@ export default function AdminStudents() {
         <button
           type="button"
           onClick={() => setActiveTab("approved")}
-          className={`py-3 px-5 text-xs font-bold uppercase tracking-wider border-b-2 transition flex items-center gap-2 ${
+          className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition flex items-center gap-2 ${
             activeTab === "approved"
-              ? "border-emerald-700 text-emerald-950 font-black"
-              : "border-transparent text-gray-400 hover:text-gray-700"
+              ? "bg-emerald-800 text-white shadow-xs"
+              : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50"
           }`}
         >
           <span>Approved Students ({approvedStudents.length})</span>
         </button>
       </div>
 
-      {/* Search Bar & Gender Completeness Pill */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full max-w-md">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            placeholder="Search by student name, email, or roll..."
-            aria-label="Search students by name, email, or roll number"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-xs"
-          />
-        </div>
-
-        {activeTab === "approved" && unsetGenderCount > 0 && (
-          <div className="inline-flex items-center gap-2 self-start rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-            <AlertTriangle size={14} className="shrink-0 text-amber-600" />
-            <span>
-              <strong>{unsetGenderCount}</strong> student{unsetGenderCount === 1 ? "" : "s"} missing gender (required for boys/girls rooms)
-            </span>
-          </div>
-        )}
+      {/* Search Bar */}
+      <div className="relative w-full max-w-md">
+        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+        <input
+          type="text"
+          placeholder="Search by student name, email, or roll..."
+          aria-label="Search students by name, email, or roll number"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-xs"
+        />
       </div>
 
       {/* TAB 1: PENDING REQUESTS QUEUE */}

@@ -39,24 +39,40 @@ export default function AdminAttendanceList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-emerald-950">Attendance Sessions</h1>
-          <p className="mt-1 text-sm text-gray-600">
-            Create roll-call sessions, display live rotating QR codes, and manage rosters.
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">Attendance Sessions</h1>
+          <p className="mt-1 text-xs sm:text-sm text-gray-500">
+            Create roll-call sessions, display rotating QR codes, and manage rosters.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 transition"
-        >
-          <Plus size={18} /> New attendance
-        </button>
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={loadSessions}
+            disabled={loading}
+            aria-label="Refresh attendance sessions"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs hover:bg-gray-50 active:scale-95 transition disabled:opacity-60"
+          >
+            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            aria-label="New attendance session"
+            title="New Session"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
+          >
+            <Plus size={15} />
+            <span className="hidden sm:inline">New Session</span>
+          </button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
         {[
           { value: '', label: 'All' },
           { value: 'active', label: 'Live' },
@@ -67,9 +83,9 @@ export default function AdminAttendanceList() {
             key={f.label}
             type="button"
             onClick={() => setStatusFilter(f.value)}
-            className={`min-h-[38px] rounded-xl px-4 py-1.5 text-xs font-bold transition ${
+            className={`shrink-0 min-h-[38px] rounded-xl px-4 py-1.5 text-xs font-bold transition ${
               statusFilter === f.value
-                ? 'bg-emerald-800 text-white'
+                ? 'bg-emerald-800 text-white shadow-xs'
                 : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
             }`}
           >

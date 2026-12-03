@@ -14,6 +14,7 @@ import {
   Calendar,
   Loader2,
   X,
+  RefreshCw,
 } from "lucide-react";
 import { getMediaUrls, itineraryApi } from "../api/itineraryApi";
 import { formatShortDate } from "../lib/time";
@@ -146,25 +147,39 @@ export default function AdminItineraryList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-emerald-700">Trip Administration</p>
-          <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
             Itinerary Builder
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-gray-600">
-            Create, photograph, publish, and manage live day-by-day trip schedules.
+          <p className="mt-1 text-xs sm:text-sm text-gray-500">
+            Create, photograph, publish, and manage day-by-day trip schedules.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="inline-flex min-h-[44px] items-center gap-2 self-start rounded-xl bg-[#065F46] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900 sm:self-auto"
-        >
-          <Plus size={16} />
-          <span>New Itinerary</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={loadList}
+            disabled={loading}
+            aria-label="Refresh itineraries"
+            title="Refresh"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs hover:bg-gray-50 active:scale-95 transition disabled:opacity-60"
+          >
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            aria-label="New itinerary"
+            title="New Itinerary"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
+          >
+            <Plus size={15} />
+            <span className="hidden sm:inline">New Itinerary</span>
+          </button>
+        </div>
       </div>
 
       {loading ? (

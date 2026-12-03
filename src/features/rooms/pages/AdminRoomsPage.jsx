@@ -320,42 +320,74 @@ export default function AdminRoomsPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-            Admin Room Control
-          </p>
-          <h1 className="mt-1 text-2xl font-black text-emerald-950 sm:text-3xl">
-            Room Allocation &amp; Layouts
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-black text-emerald-950 sm:text-3xl">
+            Room Allocation
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-500">
-            Build hotel layouts, manage room types, open selection windows, and handle overrides.
+            Build hotel layouts, manage room types, and control selection windows.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {stays.length > 0 && (
-            <select
-              value={selectedStayId}
-              onChange={(e) => setSelectedStayId(e.target.value)}
-              className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-emerald-950"
-            >
-              {stays.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.selection_status})
-                </option>
-              ))}
-            </select>
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          {stay && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  void loadStays();
+                  void refresh({ silent: false });
+                }}
+                disabled={loading || staysLoading}
+                aria-label="Refresh rooms"
+                title="Refresh"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs transition hover:bg-gray-50 active:scale-95 disabled:opacity-60"
+              >
+                <RefreshCw size={16} className={loading || staysLoading ? "animate-spin" : ""} />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                aria-label="Export room occupancy CSV"
+                title="Export CSV"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 shadow-xs transition hover:bg-emerald-100 active:scale-95"
+              >
+                <Download size={16} />
+              </button>
+            </>
           )}
+
           <button
             type="button"
             onClick={() => setShowNewStay(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-900"
+            aria-label="Create new stay"
+            title="New Stay"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-800 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition"
           >
-            <Plus size={14} /> New Stay
+            <Plus size={15} />
+            <span className="hidden sm:inline">New Stay</span>
           </button>
         </div>
       </div>
+
+      {stays.length > 1 && (
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedStayId}
+            onChange={(e) => setSelectedStayId(e.target.value)}
+            aria-label="Select stay location"
+            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-emerald-950"
+          >
+            {stays.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.selection_status})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {staysLoading || loading ? (
         <div className="flex items-center justify-center gap-2 rounded-3xl bg-white p-12 text-xs font-bold text-gray-500 shadow-xs ring-1 ring-gray-100">
@@ -511,13 +543,6 @@ export default function AdminRoomsPage() {
                   >
                     <RefreshCw size={13} /> Reconcile
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 font-bold text-gray-700 hover:bg-gray-50"
-                  >
-                    <Download size={14} /> CSV
-                  </button>
                 </div>
               </div>
 
@@ -577,8 +602,8 @@ export default function AdminRoomsPage() {
             </div>
           )}
 
-          {/* View Tabs */}
-          <div className="flex items-center gap-1.5 border-b border-gray-200 pb-2">
+          {/* View Tabs (Single Sliding Row) */}
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
             {[
               { id: 'grid', label: 'Room Grid', icon: LayoutGrid },
               { id: 'table', label: 'Table View', icon: Table2 },
@@ -588,7 +613,7 @@ export default function AdminRoomsPage() {
                 key={id}
                 type="button"
                 onClick={() => setViewTab(id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
                   viewTab === id
                     ? 'bg-emerald-800 text-white shadow-xs'
                     : 'bg-white text-gray-600 ring-1 ring-gray-200 hover:bg-emerald-50'
