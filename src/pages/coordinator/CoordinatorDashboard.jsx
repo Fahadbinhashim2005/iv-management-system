@@ -90,14 +90,23 @@ export default function CoordinatorDashboard() {
     (s) => (s.gender || "").toLowerCase() === "female"
   ).length;
 
-  const missingContactCount = studentsOnly.filter(
-    (s) => !s.guardian_name || !s.emergency_phone
-  ).length;
-  const missingConsentCount = studentsOnly.filter((s) => !s.consent_given).length;
-  const missingGenderCount = studentsOnly.filter((s) => !s.gender).length;
   const readyStudentsCount = studentsOnly.filter(
     (s) => Boolean(s.guardian_name && s.emergency_phone && s.consent_given && s.gender)
   ).length;
+
+  const showLiveAttendanceCard = hasActive;
+  const showProfileReadinessCard =
+    !loading && studentsOnly.length > 0 && readyStudentsCount < studentsOnly.length;
+
+  const visibleKpiCount =
+    2 + (showLiveAttendanceCard ? 1 : 0) + (showProfileReadinessCard ? 1 : 0);
+
+  const kpiGridColsClass =
+    visibleKpiCount === 4
+      ? "grid-cols-4"
+      : visibleKpiCount === 3
+        ? "grid-cols-3"
+        : "grid-cols-2";
 
   const latestNotice = announcements?.[0] || null;
 
@@ -169,99 +178,123 @@ export default function CoordinatorDashboard() {
         </div>
       )}
 
-      {/* Top 4 Live KPI Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Students</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-              <Users size={18} />
+      {/* Top Single-Row Live KPI Cards */}
+      <section className={`grid ${kpiGridColsClass} gap-2 sm:gap-4`}>
+        <button
+          type="button"
+          onClick={() => navigate("/coordinator/students")}
+          className="flex flex-col justify-between rounded-2xl bg-white p-3 sm:p-5 text-left shadow-sm ring-1 ring-gray-100 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-start justify-between gap-1.5 text-gray-500">
+            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider leading-tight">
+              Total Students
+            </span>
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Users size={15} className="sm:hidden" />
+              <Users size={18} className="hidden sm:block" />
             </div>
           </div>
-          <p className="mt-3 text-2xl font-black text-emerald-950 sm:text-3xl">
+          <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
             {loading ? "--" : studentsOnly.length}
           </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-            <span className="font-semibold text-emerald-700">
-              {boysCount} Boys • {girlsCount} Girls
+          <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
+            <span className="truncate font-semibold text-emerald-700">
+              <span className="sm:hidden">{boysCount}B · {girlsCount}G</span>
+              <span className="hidden sm:inline">{boysCount} Boys • {girlsCount} Girls</span>
             </span>
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/students")}
-              className="font-bold text-emerald-700 hover:underline"
-            >
-              View Students →
-            </button>
+            <span className="hidden sm:inline font-bold text-emerald-700 shrink-0">
+              View →
+            </span>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-xs font-bold uppercase tracking-wider">Coordinators</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
-              <UserCheck size={18} />
+        <button
+          type="button"
+          onClick={() => navigate("/coordinator/students")}
+          className="flex flex-col justify-between rounded-2xl bg-white p-3 sm:p-5 text-left shadow-sm ring-1 ring-gray-100 transition hover:ring-emerald-200"
+        >
+          <div className="flex items-start justify-between gap-1.5 text-gray-500">
+            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider leading-tight">
+              Coordinators
+            </span>
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+              <UserCheck size={15} className="sm:hidden" />
+              <UserCheck size={18} className="hidden sm:block" />
             </div>
           </div>
-          <p className="mt-3 text-2xl font-black text-emerald-950 sm:text-3xl">
+          <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
             {loading ? "--" : coordinatorsOnly.length}
           </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-            <span>Approved Faculty</span>
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/students")}
-              className="font-bold text-emerald-700 hover:underline"
-            >
-              View Staff →
-            </button>
-          </div>
-        </div>
-
-        <div className="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-xs font-bold uppercase tracking-wider">Live Attendance</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
-              <ClipboardCheck size={18} />
-            </div>
-          </div>
-          <p className="mt-3 text-2xl font-black text-emerald-950 sm:text-3xl">
-            {hasActive ? `${sessions.length} Active` : "Standby"}
-          </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-            <span className={hasActive ? "font-semibold text-emerald-700" : "text-gray-500"}>
-              {hasActive ? "Gate Open Now" : "No Active Gate"}
+          <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
+            <span className="truncate">
+              <span className="sm:hidden">Staff</span>
+              <span className="hidden sm:inline">Approved Faculty</span>
             </span>
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/attendance")}
-              className="font-bold text-emerald-700 hover:underline"
-            >
-              Open Scanner →
-            </button>
+            <span className="hidden sm:inline font-bold text-emerald-700 shrink-0">
+              View →
+            </span>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl bg-white p-4 sm:p-5 shadow-sm ring-1 ring-gray-100">
-          <div className="flex items-center justify-between text-gray-500">
-            <span className="text-xs font-bold uppercase tracking-wider">Profile Readiness</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
-              <ShieldCheck size={18} />
+        {showLiveAttendanceCard && (
+          <button
+            type="button"
+            onClick={() => navigate("/coordinator/attendance")}
+            className="flex flex-col justify-between rounded-2xl bg-white p-3 sm:p-5 text-left shadow-sm ring-1 ring-gray-100 transition hover:ring-emerald-200"
+          >
+            <div className="flex items-start justify-between gap-1.5 text-gray-500">
+              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider leading-tight">
+                Live Attendance
+              </span>
+              <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                <ClipboardCheck size={15} className="sm:hidden" />
+                <ClipboardCheck size={18} className="hidden sm:block" />
+              </div>
             </div>
-          </div>
-          <p className="mt-3 text-2xl font-black text-emerald-950 sm:text-3xl">
-            {loading ? "--" : `${readyStudentsCount}/${studentsOnly.length}`}
-          </p>
-          <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
-            <span>Contacts &amp; Consent</span>
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/students")}
-              className="font-bold text-emerald-700 hover:underline"
-            >
-              Inspect →
-            </button>
-          </div>
-        </div>
+            <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
+              {sessions.length} Active
+            </p>
+            <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
+              <span className="truncate font-semibold text-emerald-700">
+                <span className="sm:hidden">Open</span>
+                <span className="hidden sm:inline">Gate Open Now</span>
+              </span>
+              <span className="hidden sm:inline font-bold text-emerald-700 shrink-0">
+                Scan →
+              </span>
+            </div>
+          </button>
+        )}
+
+        {showProfileReadinessCard && (
+          <button
+            type="button"
+            onClick={() => navigate("/coordinator/students")}
+            className="flex flex-col justify-between rounded-2xl bg-white p-3 sm:p-5 text-left shadow-sm ring-1 ring-gray-100 transition hover:ring-emerald-200"
+          >
+            <div className="flex items-start justify-between gap-1.5 text-gray-500">
+              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider leading-tight">
+                Profile Readiness
+              </span>
+              <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
+                <ShieldCheck size={15} className="sm:hidden" />
+                <ShieldCheck size={18} className="hidden sm:block" />
+              </div>
+            </div>
+            <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
+              {readyStudentsCount}/{studentsOnly.length}
+            </p>
+            <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
+              <span className="truncate">
+                <span className="sm:hidden">Pending</span>
+                <span className="hidden sm:inline">Contacts &amp; Consent</span>
+              </span>
+              <span className="hidden sm:inline font-bold text-emerald-700 shrink-0">
+                Inspect →
+              </span>
+            </div>
+          </button>
+        )}
       </section>
 
       {/* Active Visit & Itinerary Hero Card (Student UI Style) */}
@@ -358,179 +391,116 @@ export default function CoordinatorDashboard() {
 
       {/* Two-Column Operational Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Left: Attention & Latest Notice */}
+        {/* Left: Broadcast Card */}
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-bold text-emerald-950">Follow-up &amp; Broadcasts</h3>
+              <h3 className="font-bold text-emerald-950">Broadcasts</h3>
               <p className="text-xs text-gray-500">
-                Real-time student profile gaps and latest announcement sent.
+                Latest notice published to students &amp; coordinators.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => navigate("/coordinator/students")}
+              onClick={() => navigate("/coordinator/announcements")}
               className="text-xs font-bold text-emerald-700 hover:underline shrink-0"
             >
-              View Students →
+              Manage Notices →
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/students")}
-              className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-left transition hover:bg-amber-50"
-            >
-              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                Missing Guardian
-              </p>
-              <p className="mt-1 text-lg font-black text-amber-950">
-                {loading ? "--" : missingContactCount}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/students")}
-              className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-left transition hover:bg-amber-50"
-            >
-              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                Pending Consent
-              </p>
-              <p className="mt-1 text-lg font-black text-amber-950">
-                {loading ? "--" : missingConsentCount}
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/students")}
-              className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-left transition hover:bg-amber-50"
-            >
-              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                Gender Unset
-              </p>
-              <p className="mt-1 text-lg font-black text-amber-950">
-                {loading ? "--" : missingGenderCount}
-              </p>
-            </button>
-          </div>
-
-          <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 text-xs space-y-1.5">
+          <div className="rounded-xl border border-gray-100 bg-gray-50/70 p-4 text-xs space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-bold text-emerald-950">
                 <Bell size={14} className="text-emerald-700" />
                 Latest Broadcast
               </span>
-              <button
-                type="button"
-                onClick={() => navigate("/coordinator/announcements")}
-                className="text-[11px] font-bold text-emerald-700 hover:underline"
-              >
-                Manage Notices →
-              </button>
+              {unreadCount > 0 && (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  {unreadCount} New
+                </span>
+              )}
             </div>
             {latestNotice ? (
               <>
-                <p className="font-semibold text-gray-900">{latestNotice.title}</p>
-                <p className="line-clamp-2 text-[11px] text-gray-500">{latestNotice.content}</p>
+                <p className="text-sm font-semibold text-gray-900">{latestNotice.title}</p>
+                <p className="line-clamp-3 text-xs text-gray-500">{latestNotice.content}</p>
               </>
             ) : (
-              <p className="text-[11px] text-gray-600">
+              <p className="text-xs text-gray-600">
                 No notices published yet. Use Broadcast Notice to notify students while the app is open.
               </p>
             )}
           </div>
         </section>
 
-        {/* Right: Quick Operations */}
-        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 space-y-3">
+        {/* Right: Icon-Based Quick Operations */}
+        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 space-y-4">
           <div>
             <h3 className="font-bold text-emerald-950">Quick Operations</h3>
             <p className="text-xs text-gray-500">
-              Jump directly to transport, room rosters, or tour compliance reports.
+              Jump directly to key coordinator tools.
             </p>
           </div>
 
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/transport")}
-              className="group w-full text-left rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 transition hover:bg-emerald-50/40"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                    <Bus size={18} />
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+            {[
+              {
+                label: "Attendance",
+                path: "/coordinator/attendance",
+                icon: ClipboardCheck,
+                tone: "bg-emerald-50 text-emerald-700",
+              },
+              {
+                label: "Students",
+                path: "/coordinator/students",
+                icon: Users,
+                tone: "bg-teal-50 text-teal-700",
+              },
+              {
+                label: "Transport",
+                path: "/coordinator/transport",
+                icon: Bus,
+                tone: "bg-blue-50 text-blue-700",
+              },
+              {
+                label: "Rooms",
+                path: "/coordinator/accommodation",
+                icon: BedDouble,
+                tone: "bg-purple-50 text-purple-700",
+              },
+              {
+                label: "Notices",
+                path: "/coordinator/announcements",
+                icon: Bell,
+                tone: "bg-amber-50 text-amber-700",
+              },
+              {
+                label: "Reports",
+                path: "/coordinator/reports",
+                icon: FileSpreadsheet,
+                tone: "bg-slate-100 text-slate-700",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className="group flex flex-col items-center justify-center gap-2 rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 text-center transition hover:border-emerald-200 hover:bg-emerald-50/50 active:scale-95"
+                >
+                  <div
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl transition group-hover:scale-105 ${item.tone}`}
+                  >
+                    <Icon size={20} />
                   </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-emerald-950 sm:text-sm">
-                      Transport Allocation
-                    </h4>
-                    <p className="text-[11px] text-gray-500">
-                      Bus manifests, driver contacts &amp; boarding checks
-                    </p>
-                  </div>
-                </div>
-                <ArrowRight size={16} className="shrink-0 text-gray-400 group-hover:text-emerald-700 group-hover:translate-x-1 transition" />
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/accommodation")}
-              className="group w-full text-left rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 transition hover:bg-emerald-50/40"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-700">
-                    <BedDouble size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-emerald-950 sm:text-sm">
-                      Accommodation &amp; Rooms
-                    </h4>
-                    <p className="text-[11px] text-gray-500">
-                      View live room grids, occupants &amp; select staff room
-                    </p>
-                  </div>
-                </div>
-                <ArrowRight size={16} className="shrink-0 text-gray-400 group-hover:text-emerald-700 group-hover:translate-x-1 transition" />
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate("/coordinator/reports")}
-              className="group w-full text-left rounded-xl border border-gray-100 bg-gray-50/70 p-3.5 transition hover:bg-emerald-50/40"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                    <FileSpreadsheet size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-bold text-emerald-950 sm:text-sm">
-                      Reports &amp; Tour Dossier
-                    </h4>
-                    <p className="text-[11px] text-gray-500">
-                      Download attendance audits, clearances &amp; CSV exports
-                    </p>
-                  </div>
-                </div>
-                <ArrowRight size={16} className="shrink-0 text-gray-400 group-hover:text-emerald-700 group-hover:translate-x-1 transition" />
-              </div>
-            </button>
-
-            {missingContactCount > 0 && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-                <AlertCircle size={16} className="text-amber-700 shrink-0 mt-0.5" />
-                <p className="text-[11px] text-amber-900 leading-relaxed">
-                  <strong>{missingContactCount}</strong> student{missingContactCount === 1 ? " has" : "s have"} not completed guardian emergency contact details yet.
-                </p>
-              </div>
-            )}
+                  <span className="text-xs font-bold text-emerald-950">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>
