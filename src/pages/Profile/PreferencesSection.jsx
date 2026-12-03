@@ -1,10 +1,8 @@
-import { Bell, Utensils, ShieldCheck, Check } from "lucide-react";
+import { Utensils, ShieldCheck, Check } from "lucide-react";
 
 const DIETARY_OPTIONS = [
-  { value: "Veg", label: "Vegetarian" },
-  { value: "Non-veg", label: "Non-Vegetarian" },
-  { value: "Vegan", label: "Strict Vegan" },
-  { value: "Jain", label: "Jain (No Root Vegetables / Onion / Garlic)" },
+  { value: "Veg", label: "Veg" },
+  { value: "Non-veg", label: "Non-veg" },
 ];
 
 /**
@@ -12,75 +10,80 @@ const DIETARY_OPTIONS = [
  * PreferencesSection Component
  * ==============================================================================
  * Handles:
- * 1. Notifications toggle (schedule alerts)
- * 2. Dietary preferences (catered by trip hotels)
+ * 1. Dietary preference (Veg / Non-veg)
+ * 2. Optional food allergy details
  * 3. Formal Data Privacy & Emergency Consent Agreement
  */
-  export default function PreferencesSection({ facultyMode = false, formData, errors, onChange, embedded = false }) {
-    const body = (
-      <>
-        {!embedded && (
-          <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-800 shadow-inner">
-              <Utensils size={18} />
-            </div>
-            <div>
-              <h3 className="font-extrabold text-base text-emerald-950">
-                {facultyMode ? "Food Preference & Notifications" : "Preferences & Trip Consent"}
-              </h3>
-              <p className="text-xs text-gray-500">
-                {facultyMode
-                  ? "Meal requirements and SMS / push alert preferences"
-                  : "Meal requirements, alert preferences, and data consent"}
-              </p>
-            </div>
-          </div>
-        )}
+export default function PreferencesSection({ facultyMode = false, formData, errors, onChange, embedded = false }) {
+  const dietaryValue = DIETARY_OPTIONS.some((opt) => opt.value === formData.dietary_preference)
+    ? formData.dietary_preference
+    : "Veg";
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-          {/* Dietary Preference */}
+  const body = (
+    <>
+      {!embedded && (
+        <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-800 shadow-inner">
+            <Utensils size={18} />
+          </div>
           <div>
-            <label className="block text-xs font-bold text-gray-700 mb-1">
-              Dietary Preference (For Hotel Meals)
-            </label>
-            <select
-              value={formData.dietary_preference}
-              onChange={(e) => onChange("dietary_preference", e.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-3.5 py-2.5 text-xs font-semibold text-gray-900 transition focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600"
-            >
-              {DIETARY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-[11px] text-gray-400">
-              Communicated to hotel kitchen staff for breakfast & dinner planning.
+            <h3 className="font-extrabold text-base text-emerald-950">
+              {facultyMode ? "Food Preference" : "Food Preference & Trip Consent"}
+            </h3>
+            <p className="text-xs text-gray-500">
+              {facultyMode
+                ? "Meal choice and optional food allergies"
+                : "Meal choice, optional food allergies, and data consent"}
             </p>
           </div>
-
-          {/* SMS & Push Alerts Toggle */}
-          <div className="rounded-2xl border border-gray-200 bg-gray-50/50 p-4 flex items-center justify-between">
-            <div className="pr-3">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
-                <Bell size={14} className="text-emerald-600" />
-                <span>SMS & Push Notifications</span>
-              </span>
-              <p className="text-[11px] text-gray-500 mt-0.5">
-                Receive departure time changes and urgent tour notices immediately.
-              </p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                checked={formData.notifications_enabled}
-                onChange={(e) => onChange("notifications_enabled", e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-            </label>
-          </div>
         </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        {/* Dietary Preference (Veg / Non-veg only) */}
+        <div>
+          <label className="block text-xs font-bold text-gray-700 mb-1">
+            Food Preference
+          </label>
+          <select
+            value={dietaryValue}
+            onChange={(e) => onChange("dietary_preference", e.target.value)}
+            className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-3.5 py-2.5 text-xs font-semibold text-gray-900 transition focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600"
+          >
+            {DIETARY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-[11px] text-gray-400">
+            Communicated to catering &amp; hotel staff for meal planning.
+          </p>
+        </div>
+
+        {/* Food Allergies (Optional) */}
+        <div>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-xs font-bold text-gray-700">
+              Food Allergies (Optional)
+            </label>
+            <span className="text-[10px] text-gray-400">
+              {(formData.food_allergies || "").length}/200
+            </span>
+          </div>
+          <input
+            type="text"
+            maxLength={200}
+            value={formData.food_allergies || ""}
+            onChange={(e) => onChange("food_allergies", e.target.value)}
+            placeholder="e.g., Peanuts, dairy, shellfish (leave blank if none)"
+            className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-3.5 py-2.5 text-xs font-semibold text-gray-900 transition focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600"
+          />
+          <p className="mt-1 text-[11px] text-gray-400">
+            Any ingredient or food sensitivity to avoid during meals.
+          </p>
+        </div>
+      </div>
 
         {/* Mandatory Consent Block (Students & Student Coordinators) */}
         {!facultyMode && (

@@ -126,6 +126,7 @@ export default function CoordinatorParticipants() {
         "Emergency Phone",
         "Blood Group",
         "Dietary Preference",
+        "Food Allergies",
         "Medical Notes",
       ],
       filtered.map((s) => [
@@ -143,6 +144,7 @@ export default function CoordinatorParticipants() {
         s.emergency_phone || "",
         s.blood_group || "",
         s.dietary_preference || "",
+        s.food_allergies || "",
         s.medical_notes || "",
       ])
     );
@@ -610,6 +612,11 @@ export default function CoordinatorParticipants() {
                 <p className="text-gray-600">
                   Diet: {selectedStudent.dietary_preference || "Not specified"}
                 </p>
+                {selectedStudent.food_allergies && (
+                  <p className="text-amber-800 font-semibold">
+                    Food Allergy: {selectedStudent.food_allergies}
+                  </p>
+                )}
               </div>
             </div>
 

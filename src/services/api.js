@@ -530,14 +530,22 @@ export const api = {
   // Read-only Approved Students directory (for Coordinator & Admin)
   async getApprovedStudents() {
     if (isSupabaseConfigured && supabase) {
-      const { data: profiles, error: pErr } = await supabase
-        .from('profiles')
-        .select(
-          'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at'
-        )
-        .in('role', ['student', 'coordinator'])
-        .eq('approval_status', 'approved')
-        .order('full_name', { ascending: true });
+      const runSelect = (includeAllergy) =>
+        supabase
+          .from('profiles')
+          .select(
+            `id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference${
+              includeAllergy ? ', food_allergies' : ''
+            }, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at`
+          )
+          .in('role', ['student', 'coordinator'])
+          .eq('approval_status', 'approved')
+          .order('full_name', { ascending: true });
+
+      let { data: profiles, error: pErr } = await runSelect(true);
+      if (pErr && String(pErr.message || '').includes('food_allergies')) {
+        ({ data: profiles, error: pErr } = await runSelect(false));
+      }
 
       if (!pErr && Array.isArray(profiles)) {
         return { success: true, count: profiles.length, students: profiles };

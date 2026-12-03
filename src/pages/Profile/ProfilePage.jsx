@@ -185,11 +185,11 @@ export default function ProfilePage() {
           <CollapsibleSection
             icon={Utensils}
             iconTone="bg-teal-100 text-teal-800"
-            title={isCoordinator && !isStudentCoordinator ? "Food Preference & Notifications" : "Preferences & Trip Consent"}
+            title={isCoordinator && !isStudentCoordinator ? "Food Preference" : "Food Preference & Trip Consent"}
             subtitle={
               isCoordinator && !isStudentCoordinator
-                ? "Dietary preference & alert settings"
-                : "Meal choice, alerts & travel consent"
+                ? "Meal choice & optional food allergies"
+                : "Meal choice, food allergies & travel consent"
             }
             hasError={hasPreferencesError}
           >

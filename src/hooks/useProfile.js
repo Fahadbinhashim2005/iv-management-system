@@ -43,6 +43,7 @@ export function useProfile() {
     blood_group: "",
     medical_notes: "",
     dietary_preference: "Veg",
+    food_allergies: "",
     notifications_enabled: true,
     consent_given: false,
     avatar_type: "initial",
@@ -118,6 +119,7 @@ export function useProfile() {
             blood_group: "O+",
             medical_notes: "",
             dietary_preference: "Veg",
+            food_allergies: "",
             notifications_enabled: true,
             consent_given: false,
             avatar_type: "initial",
@@ -141,6 +143,13 @@ export function useProfile() {
         storedCoordType ||
         "faculty";
 
+      const normalizedDiet = ["Veg", "Non-veg"].includes(loadedProfile.dietary_preference)
+        ? loadedProfile.dietary_preference
+        : "Veg";
+      const storedFoodAllergies = user?.id
+        ? localStorage.getItem(`iv_food_allergies_${user.id}`) || ""
+        : "";
+
       const formValues = {
         full_name: loadedProfile.full_name || "",
         coordinator_type: resolvedCoordType,
@@ -155,7 +164,8 @@ export function useProfile() {
         emergency_phone: loadedProfile.emergency_phone || "",
         blood_group: loadedProfile.blood_group || "",
         medical_notes: loadedProfile.medical_notes || "",
-        dietary_preference: loadedProfile.dietary_preference || "Veg",
+        dietary_preference: normalizedDiet,
+        food_allergies: loadedProfile.food_allergies || storedFoodAllergies || "",
         notifications_enabled: loadedProfile.notifications_enabled !== false,
         consent_given: Boolean(loadedProfile.consent_given),
         avatar_type: loadedProfile.avatar_type || "initial",
@@ -256,7 +266,10 @@ const saveProfile = async () => {
       emergency_phone: formData.emergency_phone ? normalizePhoneNumber(formData.emergency_phone) : null,
       blood_group: formData.blood_group || null,
       medical_notes: formData.medical_notes ? formData.medical_notes.trim() : null,
-      dietary_preference: formData.dietary_preference || null,
+      dietary_preference: ["Veg", "Non-veg"].includes(formData.dietary_preference)
+        ? formData.dietary_preference
+        : "Veg",
+      food_allergies: formData.food_allergies ? formData.food_allergies.trim() : null,
       notifications_enabled: formData.notifications_enabled,
       consent_given: formData.consent_given,
       consent_at: formData.consent_given ? (profile?.consent_at || new Date().toISOString()) : null,
@@ -274,10 +287,19 @@ const saveProfile = async () => {
         .update(updates)
         .eq("id", user.id);
 
-      // Graceful fallback if coordinator_type SQL migration hasn't been applied yet
-      if (updateErr && updates.coordinator_type && String(updateErr.message || "").includes("coordinator_type")) {
+      // Graceful fallback if coordinator_type or food_allergies SQL migration hasn't been applied yet
+      if (
+        updateErr &&
+        (String(updateErr.message || "").includes("coordinator_type") ||
+          String(updateErr.message || "").includes("food_allergies"))
+      ) {
         const fallbackUpdates = { ...updates };
-        delete fallbackUpdates.coordinator_type;
+        if (String(updateErr.message || "").includes("coordinator_type")) {
+          delete fallbackUpdates.coordinator_type;
+        }
+        if (String(updateErr.message || "").includes("food_allergies")) {
+          delete fallbackUpdates.food_allergies;
+        }
         const retry = await supabase
           .from("profiles")
           .update(fallbackUpdates)
@@ -301,6 +323,7 @@ const saveProfile = async () => {
       if (normalizedRole === "coordinator") {
         localStorage.setItem(`iv_coord_type_${user.id}`, formData.coordinator_type || "faculty");
       }
+      localStorage.setItem(`iv_food_allergies_${user.id}`, updates.food_allergies || "");
       localStorage.setItem(`iv_profile_${user.id}`, JSON.stringify({ ...profile, ...updates }));
     }
 
