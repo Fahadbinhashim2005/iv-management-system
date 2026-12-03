@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CameraOff, Flashlight, RefreshCw, KeyRound } from 'lucide-react';
+import { requestCameraPermission } from '../../../utils/permissions';
 
 export default function QrScanner({ onDecode, disabled }) {
   const containerId = 'iv-qr-reader';
@@ -17,6 +18,8 @@ export default function QrScanner({ onDecode, disabled }) {
   const [torchOn, setTorchOn] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [showManual, setShowManual] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     if (disabled) return;
@@ -108,7 +111,27 @@ export default function QrScanner({ onDecode, disabled }) {
       cancelled = true;
       safeStop();
     };
-  }, [disabled]);
+  }, [disabled, retryKey]);
+
+  const handleRetryCamera = async () => {
+    setRetrying(true);
+    try {
+      const res = await requestCameraPermission();
+      if (res.status === 'granted') {
+        setCameraError(null);
+        setRetryKey((k) => k + 1);
+      } else if (res.status === 'denied') {
+        setCameraError('permission');
+      } else if (res.status === 'unavailable') {
+        setCameraError('nocamera');
+      } else {
+        setCameraError(null);
+        setRetryKey((k) => k + 1);
+      }
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const toggleTorch = async () => {
     try {
@@ -145,7 +168,7 @@ export default function QrScanner({ onDecode, disabled }) {
         </h3>
         <p className="mt-1.5 text-xs text-gray-600 max-w-sm mx-auto">
           {cameraError === 'permission'
-            ? 'Allow camera access in your browser site settings, then reload this page. Or ask your coordinator to mark you present manually.'
+            ? 'Tap Try again to grant camera access. If blocked, tap the Lock / Tune icon left of the URL → Permissions → Camera → Allow, then tap Try again.'
             : cameraError === 'insecure'
               ? 'Camera scanning requires an HTTPS connection (or localhost during development).'
               : 'No usable rear camera was found on this device. You can paste a QR link/code below or ask your coordinator to mark you manually.'}
@@ -154,10 +177,12 @@ export default function QrScanner({ onDecode, disabled }) {
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => window.location.reload()}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+            disabled={retrying}
+            onClick={handleRetryCamera}
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
           >
-            <RefreshCw size={14} /> Try again
+            <RefreshCw size={14} className={retrying ? 'animate-spin' : ''} />
+            <span>{retrying ? 'Requesting...' : 'Try again'}</span>
           </button>
           <button
             type="button"

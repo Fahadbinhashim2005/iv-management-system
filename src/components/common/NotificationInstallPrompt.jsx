@@ -41,6 +41,13 @@ export default function NotificationInstallPrompt() {
       if (!isPushSupported()) return;
       if (Notification.permission === "denied") return;
 
+      // Avoid colliding with the First-Time Permissions onboarding dialog
+      try {
+        if (localStorage.getItem("iv_permissions_onboarded_v1") !== "1") return;
+      } catch {
+        // Ignore storage errors
+      }
+
       const existing = await getExistingPushSubscription();
       if (existing) return;
 

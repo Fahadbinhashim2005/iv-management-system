@@ -218,39 +218,36 @@ DECLARE
   v_before JSONB;
   v_after JSONB;
 BEGIN
+  v_before := CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE to_jsonb(OLD) END;
+  v_after := CASE WHEN TG_OP = 'DELETE' THEN NULL ELSE to_jsonb(NEW) END;
+
   IF TG_TABLE_NAME = 'itineraries' THEN
     v_entity := 'itinerary';
-    v_itinerary_id := COALESCE(NEW.id, OLD.id);
-    v_entity_id := COALESCE(NEW.id, OLD.id);
+    v_entity_id := COALESCE((v_after->>'id')::UUID, (v_before->>'id')::UUID);
+    v_itinerary_id := v_entity_id;
   ELSIF TG_TABLE_NAME = 'itinerary_days' THEN
     v_entity := 'day';
-    v_itinerary_id := COALESCE(NEW.itinerary_id, OLD.itinerary_id);
-    v_entity_id := COALESCE(NEW.id, OLD.id);
+    v_entity_id := COALESCE((v_after->>'id')::UUID, (v_before->>'id')::UUID);
+    v_itinerary_id := COALESCE((v_after->>'itinerary_id')::UUID, (v_before->>'itinerary_id')::UUID);
   ELSE
     v_entity := 'stop';
-    v_itinerary_id := COALESCE(NEW.itinerary_id, OLD.itinerary_id);
-    v_entity_id := COALESCE(NEW.id, OLD.id);
+    v_entity_id := COALESCE((v_after->>'id')::UUID, (v_before->>'id')::UUID);
+    v_itinerary_id := COALESCE((v_after->>'itinerary_id')::UUID, (v_before->>'itinerary_id')::UUID);
   END IF;
 
   IF TG_OP = 'INSERT' THEN
     v_action := 'create';
-    v_before := NULL;
-    v_after := to_jsonb(NEW);
   ELSIF TG_OP = 'DELETE' THEN
     v_action := 'delete';
-    v_before := to_jsonb(OLD);
-    v_after := NULL;
   ELSE
-    v_before := to_jsonb(OLD);
-    v_after := to_jsonb(NEW);
     v_action := 'update';
-    IF v_entity = 'itinerary' AND NEW.status IS DISTINCT FROM OLD.status THEN
-      IF NEW.status = 'published' THEN
+    IF v_entity = 'itinerary' AND (v_after->>'status') IS DISTINCT FROM (v_before->>'status') THEN
+      IF (v_after->>'status') = 'published' THEN
         v_action := 'publish';
-      ELSIF OLD.status = 'published' THEN
+      ELSIF (v_before->>'status') = 'published' THEN
         v_action := 'unpublish';
       END IF;
-    ELSIF v_entity = 'stop' AND NEW.status_override IS DISTINCT FROM OLD.status_override THEN
+    ELSIF v_entity = 'stop' AND (v_after->>'status_override') IS DISTINCT FROM (v_before->>'status_override') THEN
       v_action := 'override';
     END IF;
   END IF;

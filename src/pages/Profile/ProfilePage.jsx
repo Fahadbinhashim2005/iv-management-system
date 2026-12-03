@@ -11,6 +11,7 @@ import {
   Utensils,
   LockKeyhole,
   LogOut,
+  ShieldCheck,
 } from "lucide-react";
 import { useProfile } from "../../hooks/useProfile";
 import { useAuth } from "../../context/AuthContext";
@@ -21,6 +22,7 @@ import PreferencesSection from "./PreferencesSection";
 import SecuritySection from "./SecuritySection";
 import CollapsibleSection from "./CollapsibleSection";
 import AvatarPicker from "./AvatarPicker";
+import { PermissionsControlList } from "../../components/common/FirstTimePermissionsPrompt";
 
 /**
  * ==============================================================================
@@ -210,6 +212,16 @@ export default function ProfilePage() {
         subtitle="Update your sign-in password anytime"
       >
         <SecuritySection onChangePassword={changePassword} embedded />
+      </CollapsibleSection>
+
+      {/* 6. App & Device Permissions (Camera, Location, Notifications) */}
+      <CollapsibleSection
+        icon={ShieldCheck}
+        iconTone="bg-emerald-100 text-emerald-800"
+        title="App & Device Permissions"
+        subtitle="Manage camera, location & push alerts"
+      >
+        <PermissionsControlList role={normalizedRole} />
       </CollapsibleSection>
 
       {/* 6. Sticky Bottom Action Bar (Responsive Mobile & Desktop) */}

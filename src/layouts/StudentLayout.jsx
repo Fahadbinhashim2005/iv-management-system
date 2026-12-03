@@ -19,6 +19,7 @@ import MobileSlideDrawer from "../components/navigation/MobileSlideDrawer";
 import EmergencyHelpModal from "../components/common/EmergencyHelpModal";
 import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
 import NotificationInstallPrompt from "../components/common/NotificationInstallPrompt";
+import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
 import { useAuth } from "../context/AuthContext";
 import Avatar from "../components/Avatar";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
@@ -375,6 +376,7 @@ function StudentLayoutInner() {
 
       {/* Global Tour Emergency Contacts Modal */}
       <EmergencyHelpModal isOpen={sosOpen} onClose={() => setSosOpen(false)} />
+      <FirstTimePermissionsPrompt role="student" />
     </div>
   );
 }

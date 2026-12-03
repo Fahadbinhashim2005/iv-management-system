@@ -24,6 +24,7 @@ import {
 import AdminBottomNav from "../components/navigation/AdminBottomNav";
 import MobileSlideDrawer from "../components/navigation/MobileSlideDrawer";
 import EmergencyHelpModal from "../components/common/EmergencyHelpModal";
+import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
 import Avatar from "../components/Avatar";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
@@ -398,6 +399,7 @@ export default function AdminLayout() {
 
       <AdminBottomNav />
       <EmergencyHelpModal isOpen={sosOpen} onClose={() => setSosOpen(false)} />
+      <FirstTimePermissionsPrompt role="admin" />
     </div>
   );
 }

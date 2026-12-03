@@ -22,6 +22,7 @@ import Avatar from "../components/Avatar";
 import { useAuth } from "../context/AuthContext";
 import AttendanceBanner from "../features/attendance/components/AttendanceBanner";
 import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
+import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 import { useSwipePageNav } from "../hooks/useSwipePageNav";
 
@@ -321,6 +322,7 @@ function CoordinatorLayoutInner() {
 
       <CoordinatorBottomNav />
       <EmergencyHelpModal isOpen={sosOpen} onClose={() => setSosOpen(false)} />
+      <FirstTimePermissionsPrompt role="coordinator" />
     </div>
   );
 }
