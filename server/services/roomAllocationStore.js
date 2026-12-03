@@ -318,6 +318,44 @@ export function createSupabaseRoomStore(getClient) {
       return data;
     },
 
+    async deleteStay(req, stayId) {
+      const sb = getClient(req);
+      const existing = await this.getStayById(req, stayId);
+      if (!existing) return null;
+
+      await sb.from('room_audit_log').delete().eq('stay_id', stayId);
+      const { error } = await sb.from('stays').delete().eq('id', stayId);
+      if (error) throw error;
+      return { ok: true, deleted: true, id: stayId, name: existing.name };
+    },
+
+    async clearStayAllocations(req, { adminId, stayId }) {
+      const sb = getClient(req);
+      const existing = await this.getStayById(req, stayId);
+      if (!existing) return null;
+
+      const { count: removedCount, error: delErr } = await sb
+        .from('room_occupants')
+        .delete({ count: 'exact' })
+        .eq('stay_id', stayId);
+      if (delErr) throw delErr;
+
+      const { error: resetErr } = await sb
+        .from('rooms')
+        .update({ occupant_count: 0 })
+        .eq('stay_id', stayId);
+      if (resetErr) throw resetErr;
+
+      await sb.from('room_audit_log').insert({
+        stay_id: stayId,
+        actor_id: adminId,
+        action: 'admin_clear_allocations',
+        detail: { removed_count: removedCount || 0 },
+      });
+
+      return { ok: true, cleared: true, removedCount: removedCount || 0 };
+    },
+
     async getHeadcounts(req) {
       const sb = getClient(req);
       const { data: profiles, error } = await sb
@@ -1377,6 +1415,52 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
         page: 1,
         limit: 50,
       };
+    },
+
+    async deleteStay(_req, stayId) {
+      const existing = stays.get(stayId);
+      if (!existing) return null;
+
+      for (let i = occupants.length - 1; i >= 0; i--) {
+        if (occupants[i].stay_id === stayId) occupants.splice(i, 1);
+      }
+      for (const [roomId, r] of rooms.entries()) {
+        if (r.stay_id === stayId) rooms.delete(roomId);
+      }
+      for (const [rtId, rt] of roomTypes.entries()) {
+        if (rt.stay_id === stayId) roomTypes.delete(rtId);
+      }
+      for (let i = audits.length - 1; i >= 0; i--) {
+        if (audits[i].stay_id === stayId) audits.splice(i, 1);
+      }
+      stays.delete(stayId);
+      return { ok: true, deleted: true, id: stayId, name: existing.name };
+    },
+
+    async clearStayAllocations(_req, { adminId, stayId }) {
+      const existing = stays.get(stayId);
+      if (!existing) return null;
+
+      let removedCount = 0;
+      for (let i = occupants.length - 1; i >= 0; i--) {
+        if (occupants[i].stay_id === stayId) {
+          occupants.splice(i, 1);
+          removedCount += 1;
+        }
+      }
+      for (const r of rooms.values()) {
+        if (r.stay_id === stayId) {
+          r.occupant_count = 0;
+          r.version += 1;
+        }
+      }
+      audits.push({
+        stay_id: stayId,
+        actor_id: adminId,
+        action: 'admin_clear_allocations',
+        detail: { removed_count: removedCount },
+      });
+      return { ok: true, cleared: true, removedCount };
     },
   };
 }

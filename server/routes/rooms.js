@@ -353,6 +353,39 @@ export function createRoomsRouter({
     }
   });
 
+  router.delete('/stays/:stayId', async (req, res) => {
+    try {
+      if (!isValidUuid(req.params.stayId)) return sendError(res, 400, 'VALIDATION_ERROR', 'Invalid stayId.');
+      const caller = await loadAuthoritativeCaller(req, res);
+      if (!caller || !requireAdminCaller(caller, res)) return;
+
+      const deleted = await dataStore.deleteStay(req, req.params.stayId);
+      if (!deleted) return sendError(res, 404, 'STAY_NOT_FOUND', 'Stay not found.');
+      return sendOk(res, deleted);
+    } catch (err) {
+      console.error('[DELETE /stays/:stayId Error]:', err);
+      return sendError(res, err.statusCode || 500, err.code || 'INTERNAL_ERROR', err.message);
+    }
+  });
+
+  router.delete('/stays/:stayId/allocations', async (req, res) => {
+    try {
+      if (!isValidUuid(req.params.stayId)) return sendError(res, 400, 'VALIDATION_ERROR', 'Invalid stayId.');
+      const caller = await loadAuthoritativeCaller(req, res);
+      if (!caller || !requireAdminCaller(caller, res)) return;
+
+      const cleared = await dataStore.clearStayAllocations(req, {
+        adminId: caller.id,
+        stayId: req.params.stayId,
+      });
+      if (!cleared) return sendError(res, 404, 'STAY_NOT_FOUND', 'Stay not found.');
+      return sendOk(res, cleared);
+    } catch (err) {
+      console.error('[DELETE /stays/:stayId/allocations Error]:', err);
+      return sendError(res, err.statusCode || 500, err.code || 'INTERNAL_ERROR', err.message);
+    }
+  });
+
   // ===========================================================================
   // GRID, ME & OCCUPANTS
   // ===========================================================================

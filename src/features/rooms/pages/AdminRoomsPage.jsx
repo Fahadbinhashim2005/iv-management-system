@@ -15,6 +15,8 @@ import {
   MapPin,
   Pencil,
   ExternalLink,
+  Trash2,
+  UserMinus,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { roomsApi } from '../api/roomsApi';
@@ -261,6 +263,51 @@ export default function AdminRoomsPage() {
     }
   };
 
+  const handleClearStayAllocations = async () => {
+    if (!stay) return;
+    if (
+      !window.confirm(
+        `Remove all ${occupiedBeds} room assignment(s) in "${stay.name}" while keeping the hotel & room layout?`
+      )
+    ) {
+      return;
+    }
+    try {
+      setBusy(true);
+      const res = await roomsApi.clearStayAllocations(stay.id);
+      toast.success(`Cleared ${res?.removedCount ?? occupiedBeds} room assignment(s) from database.`);
+      setRefreshTick((t) => t + 1);
+      await Promise.all([refresh({ silent: true }), loadStays()]);
+    } catch (err) {
+      toast.error(err.message || 'Failed to clear room allocations.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteStay = async () => {
+    if (!stay) return;
+    if (
+      !window.confirm(
+        `Permanently delete "${stay.name}", all ${rooms.length} room(s), and all ${occupiedBeds} assignment(s) from the database? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    try {
+      setBusy(true);
+      await roomsApi.deleteStay(stay.id);
+      toast.success(`Deleted "${stay.name}" and its rooms from database.`);
+      setSelectedStayId('');
+      setActiveRoom(null);
+      await loadStays();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete stay.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleExportCsv = async () => {
     if (!stay) return;
     try {
@@ -431,6 +478,15 @@ export default function AdminRoomsPage() {
                     >
                       <Pencil size={11} /> Edit Hotel
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteStay}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                      title="Permanently delete this stay and all its rooms from database"
+                    >
+                      <Trash2 size={11} /> Delete Stay
+                    </button>
                     <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
                       {rooms.length} rooms • {occupiedBeds}/{totalBeds} beds filled
                     </span>
@@ -543,6 +599,17 @@ export default function AdminRoomsPage() {
                   >
                     <RefreshCw size={13} /> Reconcile
                   </button>
+                  {occupiedBeds > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearStayAllocations}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50/80 px-3 py-2 font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                      title="Remove all room assignments in this stay while keeping rooms"
+                    >
+                      <UserMinus size={13} /> Clear All Beds
+                    </button>
+                  )}
                 </div>
               </div>
 

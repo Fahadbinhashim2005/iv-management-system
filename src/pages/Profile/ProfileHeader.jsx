@@ -28,9 +28,9 @@ export default function ProfileHeader({
 
   const studentName = formData.full_name || profile?.full_name || "User";
   const studentDept = formData.department || "Computer Science & Engineering";
-  const studentSem = formData.semester ? `Semester ${formData.semester}` : "Semester 5";
+  const studentSem = formData.semester ? `Semester ${formData.semester}` : "Semester 7";
   const studentBatch = formData.batch ? `Batch ${formData.batch}` : "Batch 2023-27";
-  const studentRoll = formData.roll_no || profile?.roll_no || "CS-2026-Pending";
+  const studentRoll = formData.roll_no || profile?.roll_no || "Roll No Pending";
   const studentEmail = profile?.email || "user@college.edu";
   const statusBadge = isCoordinator
     ? formData.coordinator_type === "student"

@@ -115,6 +115,18 @@ export const roomsApi = {
     });
   },
 
+  deleteStay(stayId) {
+    return roomRequest(`/stays/${stayId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  clearStayAllocations(stayId) {
+    return roomRequest(`/stays/${stayId}/allocations`, {
+      method: 'DELETE',
+    });
+  },
+
   // Grid & Self
   getGrid(stayId) {
     return roomRequest(`/stays/${stayId}/rooms`);

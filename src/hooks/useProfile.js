@@ -35,7 +35,7 @@ export function useProfile() {
     gender: "",
     phone: "",
     department: "Computer Science & Engineering",
-    semester: 5,
+    semester: 7,
     batch: "2023-27",
     guardian_name: "",
     guardian_relation: "Father",
@@ -109,9 +109,9 @@ export function useProfile() {
             full_name: authProfile?.full_name || user.user_metadata?.full_name || user.email?.split("@")[0] || "",
             role: "student",
             department: "Computer Science & Engineering",
-            semester: 5,
+            semester: 7,
             batch: "2023-27",
-            roll_no: `CS-2026-${user.id.slice(0, 4).toUpperCase()}`,
+            roll_no: "",
             phone: "",
             guardian_name: "",
             guardian_relation: "Father",
@@ -150,14 +150,20 @@ export function useProfile() {
         ? localStorage.getItem(`iv_food_allergies_${user.id}`) || ""
         : "";
 
+      const normalizedGender = ["male", "female"].includes(
+        String(loadedProfile.gender || "").toLowerCase()
+      )
+        ? String(loadedProfile.gender).toLowerCase()
+        : "";
+
       const formValues = {
         full_name: loadedProfile.full_name || "",
         coordinator_type: resolvedCoordType,
         roll_no: loadedProfile.roll_no || "",
-        gender: loadedProfile.gender || "",
+        gender: normalizedGender,
         phone: loadedProfile.phone || "",
         department: loadedProfile.department || "Computer Science & Engineering",
-        semester: loadedProfile.semester || 5,
+        semester: loadedProfile.semester || 7,
         batch: loadedProfile.batch || "2023-27",
         guardian_name: loadedProfile.guardian_name || "",
         guardian_relation: loadedProfile.guardian_relation || "Father",

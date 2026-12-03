@@ -121,7 +121,7 @@ const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
                 type="text"
                 value={formData.roll_no}
                 onChange={(e) => onChange("roll_no", e.target.value.toUpperCase())}
-                placeholder="e.g. CS-2026-104"
+                placeholder="e.g. MGP23CS023"
                 className={`w-full rounded-xl border bg-gray-50/50 px-3.5 py-2.5 text-xs font-semibold text-gray-900 transition focus:bg-white focus:outline-none ${errors.roll_no ? "border-red-400 ring-1 ring-red-400" : "border-gray-200 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                   }`}
               />
@@ -216,9 +216,8 @@ const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
                   }`}
               >
                 <option value="">Select gender...</option>
-                <option value="female">Female</option>
                 <option value="male">Male</option>
-                <option value="other">Other</option>
+                <option value="female">Female</option>
               </select>
               {errors.gender ? (
                 <p className="mt-1 text-[11px] font-medium text-red-600">{errors.gender}</p>
