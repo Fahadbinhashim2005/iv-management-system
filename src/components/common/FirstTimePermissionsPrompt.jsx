@@ -8,9 +8,10 @@ import {
   ShieldCheck,
   X,
   Loader2,
+  Send,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { isStandalonePwa } from "../../utils/pushClient";
+import { isIosDevice, isStandalonePwa, sendSelfTestPush } from "../../utils/pushClient";
 import {
   getPermissionSnapshot,
   requestAllPermissionsSync,
@@ -157,6 +158,23 @@ export function PermissionsControlList({ role = "student", onAllGranted }) {
   const items = getPermissionItems(role);
   const anyBlocked = Object.values(status).some((v) => v === "denied");
   const hasPending = Object.values(status).some((v) => v === "prompt" || v === "default");
+  const showIosInstallHint = isIosDevice() && !isStandalonePwa();
+
+  const handleTestPush = async () => {
+    setBusyKey("test-push");
+    try {
+      const res = await sendSelfTestPush();
+      if (res?.sent > 0) {
+        toast.success("Test push sent! Check your notification bar.");
+      } else {
+        toast.error("Push registered, but 0 deliveries succeeded. Check browser push settings.");
+      }
+    } catch (err) {
+      toast.error(err?.message || "Push test failed in this browser.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   return (
     <div className="space-y-3">
@@ -231,6 +249,29 @@ export function PermissionsControlList({ role = "student", onAllGranted }) {
             <strong>Allow</strong>, then tap <strong>Blocked</strong> or reload.
           </p>
         </div>
+      )}
+
+      {showIosInstallHint && (
+        <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-[11px] text-blue-950">
+          <strong>iPhone / iPad Notice:</strong> Background push alerts on iOS only work after tapping{" "}
+          <strong>Share → Add to Home Screen</strong> in Safari and opening the installed icon.
+        </div>
+      )}
+
+      {status.notifications === "granted" && (
+        <button
+          type="button"
+          onClick={handleTestPush}
+          disabled={Boolean(busyKey)}
+          className="inline-flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-60 transition"
+        >
+          {busyKey === "test-push" ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <Send size={14} />
+          )}
+          <span>{busyKey === "test-push" ? "Sending Test Push..." : "Send Test Push to This Phone"}</span>
+        </button>
       )}
 
       {(hasPending || anyBlocked) && (

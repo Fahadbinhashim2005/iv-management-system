@@ -162,18 +162,54 @@ export async function subscribeToWebPush() {
 }
 
 const syncedUsersThisSession = new Set();
+const inFlightSyncs = new Map();
 
 export async function syncPushSubscriptionIfGranted(userId) {
   if (!userId || !isPushSupported()) return;
   if (Notification.permission !== "granted") return;
   if (syncedUsersThisSession.has(userId)) return;
+  if (inFlightSyncs.has(userId)) return inFlightSyncs.get(userId);
 
-  try {
-    const res = await subscribeToWebPush();
-    if (res?.subscribed) {
-      syncedUsersThisSession.add(userId);
+  const job = (async () => {
+    try {
+      const res = await subscribeToWebPush();
+      if (res?.subscribed) {
+        syncedUsersThisSession.add(userId);
+      }
+    } catch {
+      // Retryable on next focus/open
+    } finally {
+      inFlightSyncs.delete(userId);
     }
-  } catch {
-    // Non-fatal background sync failure; user can retry from Permissions
+  })();
+
+  inFlightSyncs.set(userId, job);
+  return job;
+}
+
+export async function sendSelfTestPush() {
+  const token = await getAuthToken();
+  if (!token) {
+    throw new Error("Please sign in first to test push notifications.");
   }
+  const subRes = await subscribeToWebPush();
+  if (!subRes?.subscribed) {
+    throw new Error(
+      subRes?.serverConfigured === false
+        ? "Push server VAPID keys are not configured."
+        : "Push subscription could not be registered in this browser."
+    );
+  }
+  const res = await fetch(`${API_BASE}/push/test`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || "Failed to send test push notification.");
+  }
+  return data;
 }
