@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { downloadCsvFile } from "../../lib/exportUtils";
-import { api } from "../../services/api";
-import { supabase, isSupabaseConfigured } from "../../lib/supabaseClient";
+import { transportApi } from "../../features/transport/api/transportApi";
 import { attendanceApi } from "../../features/attendance/api/attendanceApi";
 import { tripConfig } from "../../config/tripConfig";
 import {
   Bus,
-  Phone,
+  TrainFront,
   MapPin,
   Clock,
   CheckCircle2,
@@ -15,11 +14,12 @@ import {
   Download,
   RefreshCw,
   Loader2,
+  UserCheck,
 } from "lucide-react";
 
 export default function CoordinatorTransport() {
-  const [selectedBusId, setSelectedBusId] = useState("");
-  const [buses, setBuses] = useState([]);
+  const [selectedUnitKey, setSelectedUnitKey] = useState("");
+  const [units, setUnits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [manifestSearch, setManifestSearch] = useState("");
@@ -31,26 +31,12 @@ export default function CoordinatorTransport() {
       setLoading(true);
       setError(null);
 
-      // 1. Load approved students + trip_assignments
-      const studentsRes = await api.getApprovedStudents();
-      const approved = Array.isArray(studentsRes?.students)
-        ? studentsRes.students.filter(
-          (p) => String(p.role || "student").toLowerCase() === "student"
-        )
-        : [];
+      const overview = await transportApi.getOverview();
+      const rawUnits = Array.isArray(overview?.units) ? overview.units : [];
+      const participants = Array.isArray(overview?.participants) ? overview.participants : [];
 
-      let assignments = [];
-      if (isSupabaseConfigured && supabase) {
-        const { data: taRows, error: taErr } = await supabase
-          .from("trip_assignments")
-          .select("user_id, bus_no, seat_no");
-        if (taErr) throw taErr;
-        assignments = Array.isArray(taRows) ? taRows : [];
-      }
-
-      // 2. Optionally check latest active boarding/departure attendance session for persistent boarded state
       let activeSession = null;
-      const presentStudentIds = new Set();
+      const presentUserIds = new Set();
       try {
         const sessions = await attendanceApi.listSessions({ status: "active" });
         const list = Array.isArray(sessions) ? sessions : [];
@@ -60,74 +46,87 @@ export default function CoordinatorTransport() {
           list[0] ||
           null;
         if (activeSession?.id) {
-          const roster = await attendanceApi.getRoster(activeSession.id, {
-            status: "present",
-          });
+          const roster = await attendanceApi.getRoster(activeSession.id, { status: "present" });
           const presentRows = roster?.students || roster?.rows || [];
           presentRows.forEach((row) => {
-            if (row?.id) presentStudentIds.add(row.id);
-            if (row?.student_id) presentStudentIds.add(row.student_id);
+            if (row?.id) presentUserIds.add(row.id);
+            if (row?.student_id) presentUserIds.add(row.student_id);
           });
         }
       } catch {
-        // Attendance service optional here; manifest still renders cleanly
+        // Attendance optional
       }
       setBoardingSession(activeSession);
 
-      // 3. Join students with trip_assignments by user_id
-      const studentMap = new Map(approved.map((s) => [s.id, s]));
-      const manifestByBus = new Map();
-
-      for (const row of assignments) {
-        if (!row.bus_no) continue;
-        const student = studentMap.get(row.user_id);
-        if (!student) continue;
-        const list = manifestByBus.get(row.bus_no) || [];
-        list.push({
-          userId: student.id,
-          seat: row.seat_no || "Unassigned",
-          student: student.full_name || "Student",
-          roll: student.roll_no || "--",
-          checkedIn: presentStudentIds.has(student.id),
+      const unitMap = new Map();
+      for (const u of rawUnits) {
+        unitMap.set(u.id, {
+          key: u.id,
+          id: u.id,
+          mode: u.mode,
+          name: u.name,
+          number: u.number,
+          pickupPoint: u.departure_point || "",
+          pickupTime: u.departure_time || "",
+          manifest: [],
         });
-        manifestByBus.set(row.bus_no, list);
       }
 
-      // 4. Build unified bus list from tripConfig.buses + any bus_no present in assignments
-      const allBusIds = Array.from(
-        new Set([
-          ...Object.keys(tripConfig.buses || {}),
-          ...Array.from(manifestByBus.keys()),
-        ])
-      );
+      for (const p of participants) {
+        const a = p.assignment;
+        if (!a) continue;
+        const mode = a.transport_mode || (a.bus_no ? "bus" : null);
+        if (!mode) continue;
 
-      const built = allBusIds.map((busId) => {
-        const cfg = tripConfig.buses?.[busId] || {};
-        const manifest = (manifestByBus.get(busId) || []).sort((a, b) =>
-          String(a.seat).localeCompare(String(b.seat), undefined, { numeric: true })
-        );
-        return {
-          id: busId,
-          name: cfg.name || busId,
-          type: cfg.coachType || "",
-          regNo: cfg.regNo || "",
-          capacity: cfg.capacity || null,
-          allocated: manifest.length,
-          driverName: cfg.driverName || "",
-          driverPhone: cfg.driverPhone || "",
-          coordinator:
-            [cfg.coordinatorName, cfg.coordinatorPhone ? `(${cfg.coordinatorPhone})` : ""]
-              .filter(Boolean)
-              .join(" ") || "",
-          pickupPoint: cfg.boardingPoint || "",
-          pickupTime: cfg.boardingTime || "",
-          manifest,
-        };
-      });
+        const key =
+          a.transport_unit_id ||
+          `${mode}:${mode === "train" ? a.train_number || a.train_name : a.bus_number || a.bus_no || a.bus_name}`;
 
-      setBuses(built);
-      setSelectedBusId((prev) =>
-        built.some((b) => b.id === prev) ? prev : built[0]?.id || ""
+        if (!unitMap.has(key)) {
+          const cfg = a.bus_no ? tripConfig.buses?.[a.bus_no] || {} : {};
+          unitMap.set(key, {
+            key,
+            id: a.transport_unit_id || key,
+            mode,
+            name:
+              mode === "train"
+                ? a.train_name || "Assigned Train"
+                : a.bus_name || cfg.name || a.bus_no || "Assigned Bus",
+            number:
+              mode === "train"
+                ? a.train_number || ""
+                : a.bus_number || a.bus_no || cfg.regNo || "",
+            pickupPoint: cfg.boardingPoint || "",
+            pickupTime: cfg.boardingTime || "",
+            manifest: [],
+          });
+        }
+
+        const bucket = unitMap.get(key);
+        bucket.manifest.push({
+          userId: p.id,
+          role: p.role,
+          student: p.full_name,
+          roll: p.roll_no || p.email || "--",
+          coach: mode === "train" ? a.coach_number || "" : "",
+          seat: a.seat_no || (mode === "bus" ? "Open Seating" : "--"),
+          checkedIn: presentUserIds.has(p.id),
+        });
+      }
+
+      const built = Array.from(unitMap.values()).map((unit) => ({
+        ...unit,
+        allocated: unit.manifest.length,
+        manifest: unit.manifest.sort((a, b) => {
+          const cDiff = String(a.coach).localeCompare(String(b.coach), undefined, { numeric: true });
+          if (cDiff !== 0) return cDiff;
+          return String(a.seat).localeCompare(String(b.seat), undefined, { numeric: true });
+        }),
+      }));
+
+      setUnits(built);
+      setSelectedUnitKey((prev) =>
+        built.some((u) => u.key === prev) ? prev : built[0]?.key || ""
       );
     } catch (err) {
       setError(err?.message || "Failed to load transport allocations.");
@@ -141,25 +140,26 @@ export default function CoordinatorTransport() {
     return () => clearTimeout(t);
   }, [loadTransportData]);
 
-  const currentBus = useMemo(
-    () => buses.find((b) => b.id === selectedBusId) || buses[0] || null,
-    [buses, selectedBusId]
+  const currentUnit = useMemo(
+    () => units.find((u) => u.key === selectedUnitKey) || units[0] || null,
+    [units, selectedUnitKey]
   );
 
   const filteredManifest = useMemo(() => {
-    if (!currentBus) return [];
+    if (!currentUnit) return [];
     const q = manifestSearch.trim().toLowerCase();
-    return currentBus.manifest.filter(
+    return currentUnit.manifest.filter(
       (p) =>
         !q ||
         p.student.toLowerCase().includes(q) ||
         p.roll.toLowerCase().includes(q) ||
+        p.coach.toLowerCase().includes(q) ||
         p.seat.toLowerCase().includes(q)
     );
-  }, [currentBus, manifestSearch]);
+  }, [currentUnit, manifestSearch]);
 
-  const checkedInCount = currentBus
-    ? currentBus.manifest.filter((p) => p.checkedIn).length
+  const checkedInCount = currentUnit
+    ? currentUnit.manifest.filter((p) => p.checkedIn).length
     : 0;
 
   const togglePassengerCheckIn = async (passenger) => {
@@ -170,20 +170,20 @@ export default function CoordinatorTransport() {
         await attendanceApi.manualUnmark(
           boardingSession.id,
           passenger.userId,
-          "Removed from bus boarding manifest"
+          "Removed from transport boarding manifest"
         );
       } else {
         await attendanceApi.manualMark(boardingSession.id, {
           studentIds: [passenger.userId],
-          reason: "Verified on bus boarding manifest",
+          reason: "Verified on transport boarding manifest",
         });
       }
-      setBuses((prev) =>
-        prev.map((bus) => {
-          if (bus.id !== currentBus.id) return bus;
+      setUnits((prev) =>
+        prev.map((unit) => {
+          if (unit.key !== currentUnit.key) return unit;
           return {
-            ...bus,
-            manifest: bus.manifest.map((p) =>
+            ...unit,
+            manifest: unit.manifest.map((p) =>
               p.userId === passenger.userId ? { ...p, checkedIn: !p.checkedIn } : p
             ),
           };
@@ -200,34 +200,51 @@ export default function CoordinatorTransport() {
   };
 
   const handleExportManifest = () => {
-    if (!currentBus || currentBus.manifest.length === 0) {
+    if (!currentUnit || currentUnit.manifest.length === 0) {
       toast("No passengers assigned to export.", { icon: "ℹ️" });
       return;
     }
+    const headers =
+      currentUnit.mode === "train"
+        ? ["Coach", "Seat", "Name", "Role", "Roll / Email", "Boarding Status"]
+        : ["Seat", "Name", "Role", "Roll / Email", "Boarding Status"];
+
     downloadCsvFile(
-      `${currentBus.id}_Passenger_Manifest.csv`,
-      ["Seat", "Student Name", "Roll Number", "Boarding Status"],
-      currentBus.manifest.map((p) => [
-        p.seat,
-        p.student,
-        p.roll,
-        boardingSession ? (p.checkedIn ? "Verified" : "Pending") : "Not Started",
-      ])
+      `${currentUnit.name.replace(/\s+/g, "_")}_Manifest.csv`,
+      headers,
+      currentUnit.manifest.map((p) =>
+        currentUnit.mode === "train"
+          ? [
+              p.coach,
+              p.seat,
+              p.student,
+              p.role,
+              p.roll,
+              boardingSession ? (p.checkedIn ? "Verified" : "Pending") : "Not Started",
+            ]
+          : [
+              p.seat,
+              p.student,
+              p.role,
+              p.roll,
+              boardingSession ? (p.checkedIn ? "Verified" : "Pending") : "Not Started",
+            ]
+      )
     );
-    toast.success(`Exported ${currentBus.name} manifest CSV.`);
+    toast.success(`Exported ${currentUnit.name} manifest CSV.`);
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-emerald-800">Fleet &amp; Seating Logistics</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-emerald-800">Fleet &amp; Rail Logistics</p>
           <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-            Transport &amp; Vehicle Allocation
+            Transport &amp; Seating
           </h1>
           <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Live vehicle manifests joined from participant assignments and attendance sessions.
+            Live Train &amp; Bus manifests for students and coordinators.
           </p>
         </div>
 
@@ -235,17 +252,18 @@ export default function CoordinatorTransport() {
           type="button"
           onClick={loadTransportData}
           disabled={loading}
-          className="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-bold text-gray-700 shadow-xs transition hover:bg-gray-50 disabled:opacity-60 sm:self-auto"
+          aria-label="Refresh transport data"
+          title="Refresh"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-emerald-700 shadow-xs hover:bg-gray-50 disabled:opacity-60"
         >
-          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-          <span>Refresh</span>
+          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
         </button>
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-3xl bg-white p-12 text-xs font-semibold text-gray-500 shadow-sm ring-1 ring-gray-100">
           <Loader2 size={18} className="animate-spin text-emerald-700" />
-          <span>Loading live transport assignments...</span>
+          <span>Loading live transport allocations...</span>
         </div>
       ) : error ? (
         <div className="rounded-3xl border border-red-200 bg-red-50 p-6 text-center space-y-3">
@@ -258,143 +276,113 @@ export default function CoordinatorTransport() {
             Retry
           </button>
         </div>
-      ) : buses.length === 0 ? (
+      ) : units.length === 0 ? (
         <div className="rounded-3xl bg-white p-10 text-center shadow-sm ring-1 ring-gray-100">
           <Bus size={36} className="mx-auto text-emerald-600 opacity-60" />
           <h2 className="mt-3 text-base font-bold text-emerald-950">No Transport Assigned Yet</h2>
           <p className="mt-1 text-xs text-gray-500 max-w-md mx-auto">
-            No vehicles or student bus assignments exist yet. Once vehicles are configured or assigned in the database, manifests will appear here.
+            Once the Administrator creates Trains/Buses and allocates seats, manifests will appear here automatically.
           </p>
         </div>
       ) : (
         <>
-          {/* Bus Selection Cards */}
+          {/* Unit Selection Cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {buses.map((bus) => {
-              const isSelected = bus.id === currentBus?.id;
+            {units.map((unit) => {
+              const isSelected = unit.key === currentUnit?.key;
+              const isTrain = unit.mode === "train";
               return (
                 <button
-                  key={bus.id}
+                  key={unit.key}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => setSelectedBusId(bus.id)}
-                  className={`w-full text-left rounded-2xl p-5 transition shadow-sm ring-1 ${isSelected
-                    ? "bg-emerald-800 text-white ring-emerald-800 shadow-md"
-                    : "bg-white text-gray-900 ring-gray-100 hover:shadow hover:ring-emerald-200"
-                    }`}
+                  onClick={() => setSelectedUnitKey(unit.key)}
+                  className={`w-full text-left rounded-2xl p-5 transition shadow-sm ring-1 ${
+                    isSelected
+                      ? "bg-emerald-800 text-white ring-emerald-800 shadow-md"
+                      : "bg-white text-gray-900 ring-gray-100 hover:shadow hover:ring-emerald-200"
+                  }`}
                 >
                   <div className="flex items-center justify-between">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${isSelected ? "bg-emerald-900 text-emerald-200" : "bg-emerald-50 text-emerald-800"
-                        }`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        isSelected
+                          ? "bg-emerald-900 text-emerald-200"
+                          : isTrain
+                            ? "bg-indigo-100 text-indigo-800"
+                            : "bg-blue-100 text-blue-800"
+                      }`}
                     >
-                      {bus.id}
+                      {isTrain ? <TrainFront size={12} /> : <Bus size={12} />}
+                      {isTrain ? "Train" : "Bus"} {unit.number ? `• ${unit.number}` : ""}
                     </span>
-                    <span
-                      className={`text-xs font-semibold ${isSelected ? "text-emerald-200" : "text-gray-500"
-                        }`}
-                    >
-                      {bus.capacity ? `${bus.allocated} / ${bus.capacity} seats` : `${bus.allocated} assigned`}
+                    <span className={`text-xs font-semibold ${isSelected ? "text-emerald-200" : "text-gray-500"}`}>
+                      {unit.allocated} assigned
                     </span>
                   </div>
 
-                  <h3 className="mt-3 text-base font-bold sm:text-lg">{bus.name}</h3>
-                  {(bus.type || bus.regNo) && (
-                    <p
-                      className={`text-xs mt-0.5 ${isSelected ? "text-emerald-100" : "text-gray-500"
-                        }`}
-                    >
-                      {[bus.type, bus.regNo].filter(Boolean).join(" • ")}
+                  <h3 className="mt-3 text-base font-bold sm:text-lg">{unit.name}</h3>
+                  {unit.pickupPoint && (
+                    <p className={`text-xs mt-1 ${isSelected ? "text-emerald-100" : "text-gray-500"}`}>
+                      {unit.pickupPoint}
+                      {unit.pickupTime ? ` • ${unit.pickupTime}` : ""}
                     </p>
-                  )}
-
-                  {bus.driverName && (
-                    <div
-                      className={`mt-4 border-t pt-3 text-xs flex justify-between gap-2 ${isSelected ? "border-emerald-700 text-emerald-100" : "border-gray-100 text-gray-500"
-                        }`}
-                    >
-                      <span>Driver: {bus.driverName}</span>
-                    </div>
                   )}
                 </button>
               );
             })}
           </div>
 
-          {/* Selected Bus Inspection & Passenger Manifest */}
-          {currentBus && (
+          {/* Selected Unit Inspection & Passenger Manifest */}
+          {currentUnit && (
             <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 sm:p-8 space-y-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-gray-100 pb-5">
                 <div className="flex items-center gap-4">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-800 text-white shadow-sm">
-                    <Bus size={24} />
+                    {currentUnit.mode === "train" ? <TrainFront size={24} /> : <Bus size={24} />}
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-emerald-950">{currentBus.name} Logistics</h2>
+                    <h2 className="text-xl font-bold text-emerald-950">
+                      {currentUnit.name}
+                    </h2>
                     <p className="text-xs text-gray-500">
-                      {currentBus.driverName ? (
-                        <>
-                          Driver: <strong>{currentBus.driverName}</strong>
-                          {currentBus.driverPhone ? ` (${currentBus.driverPhone})` : ""}
-                        </>
-                      ) : (
-                        "Driver details not configured yet"
-                      )}
-                      {currentBus.coordinator ? ` • Coordinator: ${currentBus.coordinator}` : ""}
+                      {currentUnit.mode === "train" ? "Train Number" : "Bus Number"}:{" "}
+                      <strong>{currentUnit.number || "—"}</strong>
                     </p>
                   </div>
                 </div>
+              </div>
 
-                {currentBus.driverPhone && (
-                  <div className="flex items-center gap-3 text-xs">
-                    <a
-                      href={`tel:${currentBus.driverPhone.replace(/\s+/g, "")}`}
-                      className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-2 font-bold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      <Phone size={14} />
-                      <span>Call Driver</span>
-                    </a>
+              {(currentUnit.pickupPoint || currentUnit.pickupTime) && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+                  <div className="rounded-xl bg-gray-50 p-3.5">
+                    <span className="text-gray-500 font-semibold uppercase">Boarding Point</span>
+                    <p className="mt-1 font-bold text-emerald-950 flex items-center gap-1.5">
+                      <MapPin size={14} className="text-emerald-700" />
+                      {currentUnit.pickupPoint || "Not assigned yet"}
+                    </p>
                   </div>
-                )}
-              </div>
+                  <div className="rounded-xl bg-gray-50 p-3.5">
+                    <span className="text-gray-500 font-semibold uppercase">Departure Time</span>
+                    <p className="mt-1 font-bold text-emerald-950 flex items-center gap-1.5">
+                      <Clock size={14} className="text-emerald-700" />
+                      {currentUnit.pickupTime || "Not assigned yet"}
+                    </p>
+                  </div>
+                </div>
+              )}
 
-              {/* Pickup & Boarding Timing info */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
-                <div className="rounded-xl bg-gray-50 p-3.5">
-                  <span className="text-gray-500 font-semibold uppercase">Pickup Point</span>
-                  <p className="mt-1 font-bold text-emerald-950 flex items-center gap-1.5">
-                    <MapPin size={14} className="text-emerald-700" />
-                    {currentBus.pickupPoint || "Not assigned yet"}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-gray-50 p-3.5">
-                  <span className="text-gray-500 font-semibold uppercase">Assembly &amp; Departure</span>
-                  <p className="mt-1 font-bold text-emerald-950 flex items-center gap-1.5">
-                    <Clock size={14} className="text-emerald-700" />
-                    {currentBus.pickupTime ? `Assembly ${currentBus.pickupTime}` : "Not assigned yet"}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-gray-50 p-3.5">
-                  <span className="text-gray-500 font-semibold uppercase">Seat Occupancy</span>
-                  <p className="mt-1 font-bold text-emerald-950">
-                    {currentBus.capacity
-                      ? `${currentBus.allocated} Assigned (${Math.max(0, currentBus.capacity - currentBus.allocated)} Vacant)`
-                      : `${currentBus.allocated} Students Assigned`}
-                  </p>
-                </div>
-              </div>
-
-              {/* Passenger Manifest Table + Mobile Cards */}
+              {/* Manifest */}
               <div className="space-y-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h3 className="font-bold text-emerald-950 text-sm">
-                      Passenger Seat Manifest ({checkedInCount}/{currentBus.manifest.length} Verified)
+                      Passenger Manifest ({checkedInCount}/{currentUnit.manifest.length} Verified)
                     </h3>
                     <p className="text-[11px] text-gray-500">
                       {boardingSession
                         ? `Linked to active attendance session: ${boardingSession.title}`
-                        : "Read-only manifest. Open a boarding attendance session to verify passengers."}
+                        : "Open a boarding attendance session to verify passengers."}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -404,8 +392,7 @@ export default function CoordinatorTransport() {
                         type="text"
                         value={manifestSearch}
                         onChange={(e) => setManifestSearch(e.target.value)}
-                        placeholder="Search seat, name, roll..."
-                        aria-label="Search passenger manifest"
+                        placeholder="Search coach, seat, name..."
                         className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
@@ -422,13 +409,11 @@ export default function CoordinatorTransport() {
 
                 {filteredManifest.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 p-8 text-center text-xs text-gray-500">
-                    {currentBus.manifest.length === 0
-                      ? "No passengers assigned to this vehicle yet."
-                      : "No passengers match your search."}
+                    No passengers assigned to this unit yet.
                   </div>
                 ) : (
                   <>
-                    {/* Mobile Manifest Cards */}
+                    {/* Mobile Cards */}
                     <div className="space-y-2 md:hidden">
                       {filteredManifest.map((passenger) => (
                         <div
@@ -436,11 +421,18 @@ export default function CoordinatorTransport() {
                           className="flex items-center justify-between gap-2 rounded-2xl border border-gray-100 bg-gray-50/70 p-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="rounded-lg bg-emerald-100 px-2 py-0.5 font-mono text-[11px] font-black text-emerald-900">
-                                {passenger.seat}
+                                {currentUnit.mode === "train"
+                                  ? `${passenger.coach} • ${passenger.seat}`
+                                  : passenger.seat}
                               </span>
                               <span className="truncate font-bold text-gray-900">{passenger.student}</span>
+                              {passenger.role === "coordinator" && (
+                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-900">
+                                  Coord
+                                </span>
+                              )}
                             </div>
                             <p className="mt-1 font-mono text-[11px] text-gray-500">{passenger.roll}</p>
                           </div>
@@ -450,11 +442,11 @@ export default function CoordinatorTransport() {
                               type="button"
                               disabled={togglingId === passenger.userId}
                               onClick={() => togglePassengerCheckIn(passenger)}
-                              aria-pressed={passenger.checkedIn}
-                              className={`shrink-0 inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-1 text-[10px] font-bold transition disabled:opacity-50 ${passenger.checkedIn
-                                ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                                : "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                                }`}
+                              className={`shrink-0 inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-1 text-[10px] font-bold transition disabled:opacity-50 ${
+                                passenger.checkedIn
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-800"
+                              }`}
                             >
                               {passenger.checkedIn ? (
                                 <>
@@ -474,22 +466,37 @@ export default function CoordinatorTransport() {
                       ))}
                     </div>
 
-                    {/* Desktop Manifest Table */}
+                    {/* Desktop Table */}
                     <div className="hidden md:block overflow-x-auto rounded-2xl border border-gray-100">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-gray-50 text-[11px] font-bold uppercase tracking-wider text-gray-500 border-b border-gray-100">
                           <tr>
-                            <th className="px-4 py-3">Allocated Seat</th>
-                            <th className="px-4 py-3">Student Name</th>
-                            <th className="px-4 py-3">Roll Number</th>
-                            <th className="px-4 py-3">Boarding Status</th>
+                            {currentUnit.mode === "train" && <th className="px-4 py-3">Coach</th>}
+                            <th className="px-4 py-3">Seat</th>
+                            <th className="px-4 py-3">Passenger</th>
+                            <th className="px-4 py-3">Roll / ID</th>
+                            <th className="px-4 py-3">Status</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                           {filteredManifest.map((passenger) => (
                             <tr key={passenger.userId} className="hover:bg-gray-50/50">
+                              {currentUnit.mode === "train" && (
+                                <td className="px-4 py-3 font-bold text-indigo-800">
+                                  {passenger.coach}
+                                </td>
+                              )}
                               <td className="px-4 py-3 font-bold text-emerald-900">{passenger.seat}</td>
-                              <td className="px-4 py-3 font-semibold text-gray-900">{passenger.student}</td>
+                              <td className="px-4 py-3 font-semibold text-gray-900">
+                                <span className="inline-flex items-center gap-1.5">
+                                  {passenger.student}
+                                  {passenger.role === "coordinator" && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-black uppercase text-amber-900">
+                                      <UserCheck size={10} /> Coordinator
+                                    </span>
+                                  )}
+                                </span>
+                              </td>
                               <td className="px-4 py-3 font-mono text-gray-500">{passenger.roll}</td>
                               <td className="px-4 py-3">
                                 {boardingSession ? (
@@ -497,11 +504,11 @@ export default function CoordinatorTransport() {
                                     type="button"
                                     disabled={togglingId === passenger.userId}
                                     onClick={() => togglePassengerCheckIn(passenger)}
-                                    aria-pressed={passenger.checkedIn}
-                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition disabled:opacity-50 ${passenger.checkedIn
-                                      ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                                      : "bg-amber-100 text-amber-800 hover:bg-amber-200"
-                                      }`}
+                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition disabled:opacity-50 ${
+                                      passenger.checkedIn
+                                        ? "bg-emerald-100 text-emerald-800"
+                                        : "bg-amber-100 text-amber-800"
+                                    }`}
                                   >
                                     {passenger.checkedIn ? (
                                       <>
@@ -514,7 +521,7 @@ export default function CoordinatorTransport() {
                                   </button>
                                 ) : (
                                   <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-semibold text-gray-600">
-                                    Assigned (No Active Session)
+                                    Assigned
                                   </span>
                                 )}
                               </td>

@@ -131,13 +131,24 @@ function StudentDashboard() {
   const isProfileIncomplete =
     !profile?.consent_given || !profile?.emergency_phone || !profile?.blood_group;
 
-  const busId = tripAssignment?.bus_no || "";
-  const busConfig = busId ? tripConfig.buses[busId] : null;
-  const assignedBus = busConfig?.name || busId;
+  const transportMode =
+    tripAssignment?.transport_mode ||
+    (tripAssignment?.train_name || tripAssignment?.train_number
+      ? "train"
+      : tripAssignment?.bus_name || tripAssignment?.bus_number || tripAssignment?.bus_no
+        ? "bus"
+        : null);
+  const isTrainAssigned = transportMode === "train";
+  const isBusAssigned = transportMode === "bus";
+  const hasTransportAssignment = isTrainAssigned || isBusAssigned;
+  const assignedUnitName = isTrainAssigned
+    ? tripAssignment?.train_name || tripAssignment?.train_number
+    : tripAssignment?.bus_name || tripAssignment?.bus_number || tripAssignment?.bus_no || "";
+  const assignedUnitNo = isTrainAssigned
+    ? tripAssignment?.train_number || ""
+    : tripAssignment?.bus_number || tripAssignment?.bus_no || "";
+  const assignedCoach = tripAssignment?.coach_number || "";
   const assignedSeat = tripAssignment?.seat_no || "";
-  const hasTransportAssignment = Boolean(busId && assignedSeat);
-  const assignedDriver = busConfig?.driverName || "";
-  const assignedDriverPhone = busConfig?.driverPhone || "";
 
   const hotelLabel = tripConfig.hotel?.name
     ? [tripConfig.hotel.name, tripConfig.hotel.address].filter(Boolean).join(", ")
@@ -335,7 +346,11 @@ function StudentDashboard() {
                 <Bus size={18} />
               </div>
               <span className="max-w-full truncate rounded-full bg-blue-50 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-bold text-blue-700">
-                {hasTransportAssignment ? `${assignedBus} • Seat ${assignedSeat}` : "Not assigned yet"}
+                {!hasTransportAssignment
+                  ? "Not assigned yet"
+                  : isTrainAssigned
+                    ? `${assignedCoach ? `${assignedCoach} • ` : ""}${assignedSeat || assignedUnitNo}`
+                    : `${assignedUnitNo || assignedUnitName}${assignedSeat ? ` • Seat ${assignedSeat}` : ""}`}
               </span>
             </div>
             <h4 className="mt-3 sm:mt-4 text-sm sm:text-base font-bold text-emerald-950">
@@ -344,13 +359,13 @@ function StudentDashboard() {
             <p className="mt-1 text-[11px] sm:text-xs text-gray-500 line-clamp-2">
               {!hasTransportAssignment
                 ? "Not assigned yet — your coordinator will confirm."
-                : assignedDriver
-                  ? `Driver: ${assignedDriver}${assignedDriverPhone ? ` (${assignedDriverPhone})` : ""}.`
-                  : `${assignedBus} assigned. Driver details soon.`}
+                : isTrainAssigned
+                  ? `Train: ${assignedUnitName}${assignedUnitNo ? ` (${assignedUnitNo})` : ""}${assignedCoach ? ` • Coach ${assignedCoach}` : ""}${assignedSeat ? `, Seat ${assignedSeat}` : ""}`
+                  : `Bus: ${assignedUnitName}${assignedUnitNo && assignedUnitNo !== assignedUnitName ? ` (${assignedUnitNo})` : ""}${assignedSeat ? ` • Seat ${assignedSeat}` : " • Open Seating"}`}
             </p>
           </div>
           <div className="mt-3 sm:mt-4 flex items-center text-[11px] sm:text-xs font-semibold text-blue-600 transition group-hover:translate-x-1">
-            <span>View Bus</span>
+            <span>View Transport</span>
             <ArrowRight size={13} className="ml-1" />
           </div>
         </button>

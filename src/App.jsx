@@ -40,6 +40,7 @@ import AdminVisits from './pages/admin/AdminVisits';
 import AdminCoordinators from './pages/admin/AdminCoordinators';
 import AdminStudents from './pages/admin/AdminStudents';
 import AdminLogistics from './pages/admin/AdminLogistics';
+import AdminTransport from './pages/admin/AdminTransport';
 import AdminFinances from './pages/admin/AdminFinances';
 import AdminCompliance from './pages/admin/AdminCompliance';
 import AdminLogs from './pages/admin/AdminLogs';
@@ -132,6 +133,7 @@ function App() {
                 <Route path="coordinators" element={<AdminCoordinators />} />
                 <Route path="students" element={<AdminStudents />} />
                 <Route path="logistics" element={<AdminLogistics />} />
+                <Route path="transport" element={<AdminTransport />} />
                 <Route path="rooms" element={<AdminRoomsPage />} />
                 <Route path="finances" element={<AdminFinances />} />
                 <Route path="compliance" element={<AdminCompliance />} />

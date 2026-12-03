@@ -255,6 +255,53 @@ describe('P0/P1 Security & Scalability Hardening', () => {
         headers: { Authorization: `Bearer ${studentToken}` },
       });
       assert.equal(authedPushKey.status, 200);
+
+      // Transport allocation RBAC & validation
+      const unauthTransport = await fetch(`${baseUrl}/api/transport/overview`);
+      assert.equal(unauthTransport.status, 401);
+
+      const studentTransportUnit = await fetch(`${baseUrl}/api/transport/units`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ mode: 'train', name: 'Rajdhani', number: '12951' }),
+      });
+      assert.equal(studentTransportUnit.status, 403);
+
+      const coordToken = issueServerToken({
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        email: 'coord@college.edu',
+        role: 'coordinator',
+      });
+      const coordAssign = await fetch(`${baseUrl}/api/transport/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${coordToken}` },
+        body: JSON.stringify({
+          userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          mode: 'bus',
+          busName: 'Bus 1',
+          busNumber: 'KL-05-AB-1234',
+        }),
+      });
+      assert.equal(coordAssign.status, 403);
+
+      const adminToken = issueServerToken({
+        id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        email: 'admin@college.edu',
+        role: 'admin',
+      });
+      const trainMissingSeat = await fetch(`${baseUrl}/api/transport/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          mode: 'train',
+          trainName: 'Rajdhani Express',
+          trainNumber: '12951',
+          coachNumber: 'B3',
+          seatNo: '',
+        }),
+      });
+      assert.equal(trainMissingSeat.status, 400);
     } finally {
       server.close();
     }
