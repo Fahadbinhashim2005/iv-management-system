@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'iv-connect-v2';
+const CACHE_VERSION = 'iv-connect-v3';
 const SHELL_URLS = [
   '/',
   '/index.html',
@@ -100,17 +100,22 @@ self.addEventListener('push', (event) => {
   }
 
   const isUrgent = String(payload.category || '').toLowerCase() === 'urgent';
-  const showPromise = self.registration.showNotification(payload.title, {
+  const isSilent = payload.playSound === false;
+  const notifOptions = {
     body: payload.body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    tag: payload.tag || 'iv-connect-alert',
+    tag: payload.tag || `iv-alert-${Date.now()}`,
     renotify: true,
-    silent: payload.playSound === false,
-    requireInteraction: isUrgent,
-    vibrate: payload.playSound === false ? undefined : isUrgent ? [200, 100, 200, 100, 200] : [150, 75, 150],
+    silent: isSilent,
+    requireInteraction: !isSilent || isUrgent,
     data: { url: payload.url || '/student/announcements' },
-  });
+  };
+  if (!isSilent) {
+    notifOptions.vibrate = isUrgent ? [250, 100, 250, 100, 300] : [200, 100, 200];
+  }
+
+  const showPromise = self.registration.showNotification(payload.title, notifOptions);
 
   const notifyClientsPromise = self.clients
     .matchAll({ type: 'window', includeUncontrolled: true })

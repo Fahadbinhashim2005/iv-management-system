@@ -47,7 +47,7 @@ export default function CoordinatorLayout() {
       mode="staff"
       sessionsPollIntervalMs={5000}
       announcementsPollIntervalMs={15000}
-      enableAlerts={false}
+      enableAlerts={true}
     >
       <CoordinatorLayoutInner />
     </PortalFeedsProvider>

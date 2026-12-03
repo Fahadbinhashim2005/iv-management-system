@@ -5,6 +5,7 @@ import './App.css';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLogoLoader from './components/common/AppLogoLoader';
+import { installAudioUnlockListeners } from './features/updates/utils/notificationAlert.jsx';
 
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
@@ -77,6 +78,10 @@ function LimitedToaster() {
 }
 
 function App() {
+  useEffect(() => {
+    installAudioUnlockListeners();
+  }, []);
+
   return (
     <AuthProvider>
       <LimitedToaster />

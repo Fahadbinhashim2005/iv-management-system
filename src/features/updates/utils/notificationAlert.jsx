@@ -29,6 +29,36 @@ export async function unlockAlertAudio() {
   return ctx.state === 'running';
 }
 
+let unlockInstalled = false;
+
+/**
+ * Unlocks Web Audio on the user's first tap/click anywhere in the app so
+ * notification chimes play reliably when broadcasts arrive on mobile phones.
+ */
+export function installAudioUnlockListeners() {
+  if (typeof window === 'undefined' || unlockInstalled) return () => {};
+  unlockInstalled = true;
+
+  const tryUnlock = async () => {
+    const ok = await unlockAlertAudio();
+    if (ok) {
+      cleanup();
+    }
+  };
+
+  const cleanup = () => {
+    window.removeEventListener('pointerdown', tryUnlock, true);
+    window.removeEventListener('touchstart', tryUnlock, true);
+    window.removeEventListener('keydown', tryUnlock, true);
+  };
+
+  window.addEventListener('pointerdown', tryUnlock, { capture: true, passive: true });
+  window.addEventListener('touchstart', tryUnlock, { capture: true, passive: true });
+  window.addEventListener('keydown', tryUnlock, { capture: true, passive: true });
+
+  return cleanup;
+}
+
 /**
  * Play a distinctive multi-tone IV Connect notification chime via Web Audio API,
  * plus phone vibration where supported.
@@ -173,47 +203,65 @@ export function triggerAnnouncementAlert(announcement, { onView } = {}) {
     { duration: 9000 }
   );
 
-  // 2. OS / Phone Browser & Service Worker Notification
+  // 2. OS / Phone Heads-Up Notification Popup (ServiceWorkerRegistration first for Android PWA sound + popup)
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
     const bodyText = announcement.locationName
       ? `${announcement.content} — Location: ${announcement.locationName}`
       : announcement.content;
     const title = `IV Connect • ${announcement.title}`;
     const isUrgent = announcement.category === 'urgent';
+    const isSilent = announcement.playSound === false;
+    const notifTag = `iv-announcement-${announcement.id || Date.now()}`;
 
-    try {
-      const notif = new Notification(title, {
-        body: bodyText,
-        icon: '/icon-192.png',
-        badge: '/icon-192.png',
-        tag: `iv-announcement-${announcement.id}`,
-        requireInteraction: isUrgent,
-      });
-      notif.onclick = () => {
-        window.focus();
-        if (announcement.locationUrl) {
-          window.open(announcement.locationUrl, '_blank', 'noopener,noreferrer');
-        } else {
-          onView?.(announcement);
-        }
-        notif.close();
-      };
-    } catch {
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.ready
-          .then((reg) =>
-            reg.showNotification(title, {
+    const showFallbackWindowNotif = () => {
+      try {
+        const notif = new Notification(title, {
+          body: bodyText,
+          icon: '/icon-192.png',
+          badge: '/icon-192.png',
+          tag: notifTag,
+          renotify: true,
+          silent: isSilent,
+          requireInteraction: isUrgent,
+        });
+        notif.onclick = () => {
+          window.focus();
+          if (announcement.locationUrl) {
+            window.open(announcement.locationUrl, '_blank', 'noopener,noreferrer');
+          } else {
+            onView?.(announcement);
+          }
+          notif.close();
+        };
+      } catch {
+        // Browser requires ServiceWorkerRegistration.showNotification
+      }
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .getRegistration('/sw.js')
+        .then((reg) => reg || navigator.serviceWorker.ready)
+        .then((reg) => {
+          if (reg && typeof reg.showNotification === 'function') {
+            return reg.showNotification(title, {
               body: bodyText,
               icon: '/icon-192.png',
               badge: '/icon-192.png',
-              tag: `iv-announcement-${announcement.id}`,
+              tag: notifTag,
               renotify: true,
-              requireInteraction: isUrgent,
+              silent: isSilent,
+              requireInteraction: !isSilent || isUrgent,
+              vibrate: isSilent ? undefined : isUrgent ? [250, 100, 250, 100, 300] : [200, 100, 200],
               data: { url: '/student/announcements' },
-            })
-          )
-          .catch(() => {});
-      }
+            });
+          }
+          showFallbackWindowNotif();
+          return undefined;
+        })
+        .catch(() => showFallbackWindowNotif());
+    } else {
+      showFallbackWindowNotif();
     }
   }
 }

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { updatesApi } from "../../features/updates/api/updatesApi";
 import { fetchVapidStatus } from "../../utils/pushClient";
+import { markAnnouncementSeen } from "../../features/updates/hooks/useAnnouncementAlerts";
 
 const CATEGORY_LABELS = {
   urgent: "Urgent",
@@ -97,6 +98,7 @@ export default function CoordinatorAnnouncements() {
         isPinned,
         playSound,
       });
+      markAnnouncementSeen(created?.id);
       setAnnouncements((prev) => [created, ...prev]);
       setNewTitle("");
       setNewContent("");

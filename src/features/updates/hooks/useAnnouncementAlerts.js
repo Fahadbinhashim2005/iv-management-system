@@ -44,6 +44,13 @@ function saveSeenIds(ids) {
   }
 }
 
+export function markAnnouncementSeen(id) {
+  if (!id) return;
+  const seen = getStoredSeenIds() || new Set();
+  seen.add(id);
+  saveSeenIds(seen);
+}
+
 export function useAnnouncementAlerts({
   pollIntervalMs = 5000,
   enableAlerts = true,
@@ -129,6 +136,24 @@ export function useAnnouncementAlerts({
 
     const onSwMessage = (event) => {
       if (event?.data?.type === 'IV_PUSH_ANNOUNCEMENT') {
+        const pushPayload = event.data.payload;
+        if (enableAlerts && pushPayload?.title) {
+          const cleanId = String(pushPayload.tag || '').replace(/^announcement-/, '');
+          const seen = getStoredSeenIds();
+          if (!cleanId || !seen || !seen.has(cleanId)) {
+            if (cleanId) markAnnouncementSeen(cleanId);
+            triggerAnnouncementAlert(
+              {
+                id: cleanId || `push-${Date.now()}`,
+                title: String(pushPayload.title).replace(/^URGENT:\s*/i, ''),
+                content: pushPayload.body || '',
+                category: pushPayload.category || 'general',
+                playSound: pushPayload.playSound !== false,
+              },
+              { onView: () => navigate(pushPayload.url || '/student/announcements') }
+            );
+          }
+        }
         fetchUpdates();
       }
     };
@@ -146,7 +171,7 @@ export function useAnnouncementAlerts({
         navigator.serviceWorker.removeEventListener('message', onSwMessage);
       }
     };
-  }, [fetchUpdates, pollIntervalMs, shouldPoll]);
+  }, [enableAlerts, fetchUpdates, navigate, pollIntervalMs, shouldPoll]);
 
   const markAllSeen = useCallback(() => {
     setUnreadCount(0);
