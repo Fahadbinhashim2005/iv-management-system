@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from '../../../lib/supabaseClient';
+import { getValidAccessToken, refreshAccessTokenOn401 } from '../../../lib/authToken';
 
 const RAILWAY_PROD_URL = 'https://iv-management-system-production.up.railway.app/api';
 
@@ -10,24 +10,8 @@ const API_BASE = import.meta.env.VITE_API_URL
     ? RAILWAY_PROD_URL
     : '/api';
 
-async function getToken() {
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const liveToken = data?.session?.access_token;
-      if (liveToken) {
-        localStorage.setItem('iv_auth_token', liveToken);
-        return liveToken;
-      }
-    } catch {
-      // Fallback
-    }
-  }
-  return localStorage.getItem('iv_auth_token');
-}
-
-async function updatesRequest(path, options = {}) {
-  const token = await getToken();
+async function updatesRequest(path, options = {}, retried401 = false) {
+  const token = await getValidAccessToken();
   const res = await fetch(`${API_BASE}/announcements${path}`, {
     ...options,
     headers: {
@@ -36,6 +20,13 @@ async function updatesRequest(path, options = {}) {
       ...options.headers,
     },
   });
+
+  if (res.status === 401 && !retried401) {
+    const fresh = await refreshAccessTokenOn401(token);
+    if (fresh) {
+      return updatesRequest(path, options, true);
+    }
+  }
 
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
@@ -62,8 +53,8 @@ export const updatesApi = {
     });
   },
 
-  async broadcastWithStatus(body) {
-    const token = await getToken();
+  async broadcastWithStatus(body, retried401 = false) {
+    const token = await getValidAccessToken();
     const res = await fetch(`${API_BASE}/announcements`, {
       method: 'POST',
       headers: {
@@ -72,6 +63,13 @@ export const updatesApi = {
       },
       body: JSON.stringify(body),
     });
+
+    if (res.status === 401 && !retried401) {
+      const fresh = await refreshAccessTokenOn401(token);
+      if (fresh) {
+        return this.broadcastWithStatus(body, true);
+      }
+    }
 
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {

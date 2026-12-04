@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { getValidAccessToken, refreshAccessTokenOn401 } from '../lib/authToken';
 import {
   normalizeUsername,
   validateUsername,
@@ -18,23 +19,6 @@ const API_BASE = import.meta.env.VITE_API_URL
     ? RAILWAY_PROD_URL
     : '/api';
 
-// Helper to get a fresh access token (prevents 1-hour JWT expiry causing 401 wipes)
-async function getFreshAuthToken() {
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const liveToken = data?.session?.access_token;
-      if (liveToken) {
-        localStorage.setItem('iv_auth_token', liveToken);
-        return liveToken;
-      }
-    } catch {
-      // Fallback to stored token
-    }
-  }
-  return localStorage.getItem('iv_auth_token');
-}
-
 // Temporary throwaway client so Admin creating new student accounts NEVER hijacks Admin's active session
 function createNonPersistingSupabaseClient() {
   const url = import.meta.env.VITE_SUPABASE_URL || '';
@@ -49,8 +33,8 @@ function createNonPersistingSupabaseClient() {
   });
 }
 
-async function request(endpoint, options = {}) {
-  const token = await getFreshAuthToken();
+async function request(endpoint, options = {}, retried401 = false) {
+  const token = await getValidAccessToken();
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -62,12 +46,19 @@ async function request(endpoint, options = {}) {
     headers,
   });
 
+  if (res.status === 401 && !retried401) {
+    const freshToken = await refreshAccessTokenOn401(token);
+    if (freshToken) {
+      return request(endpoint, options, true);
+    }
+  }
+
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error('API server returned non-JSON response.');
   }
 
-  // Only clear localStorage tokens on 401 if we are NOT actively signed into Supabase Auth
+  // Only clear localStorage tokens on unrecoverable 401 if we are NOT actively signed into Supabase Auth
   if (res.status === 401) {
     let hasSupabaseSession = false;
     if (isSupabaseConfigured && supabase) {

@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from '../../../lib/supabaseClient';
+import { getValidAccessToken, refreshAccessTokenOn401 } from '../../../lib/authToken';
 
 const RAILWAY_PROD_URL = 'https://iv-management-system-production.up.railway.app/api';
 
@@ -9,22 +9,6 @@ const API_BASE = import.meta.env.VITE_API_URL
       !window.location.hostname.includes('127.0.0.1')
     ? RAILWAY_PROD_URL
     : '/api';
-
-async function getToken() {
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const liveToken = data?.session?.access_token;
-      if (liveToken) {
-        localStorage.setItem('iv_auth_token', liveToken);
-        return liveToken;
-      }
-    } catch {
-      // Fallback to localStorage token
-    }
-  }
-  return localStorage.getItem('iv_auth_token');
-}
 
 function makeRequestId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -38,10 +22,10 @@ function sleep(ms) {
 }
 
 async function roomRequest(path, options = {}, { retryOnBusy = false } = {}) {
-  const token = await getToken();
   const requestId = options.requestId || (retryOnBusy ? makeRequestId() : undefined);
 
-  const doFetch = async () => {
+  const doFetch = async (overrideToken = null, retried401 = false) => {
+    const token = overrideToken || (await getValidAccessToken());
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers: {
@@ -51,6 +35,13 @@ async function roomRequest(path, options = {}, { retryOnBusy = false } = {}) {
         ...options.headers,
       },
     });
+
+    if (res.status === 401 && !retried401) {
+      const fresh = await refreshAccessTokenOn401(token);
+      if (fresh) {
+        return doFetch(fresh, true);
+      }
+    }
 
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
@@ -251,10 +242,19 @@ export const roomsApi = {
   },
 
   async downloadCsv(stayId, stayName = 'stay') {
-    const token = await getToken();
-    const res = await fetch(`${API_BASE}/stays/${stayId}/export.csv`, {
+    let token = await getValidAccessToken();
+    let res = await fetch(`${API_BASE}/stays/${stayId}/export.csv`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
+    if (res.status === 401) {
+      const fresh = await refreshAccessTokenOn401(token);
+      if (fresh) {
+        token = fresh;
+        res = await fetch(`${API_BASE}/stays/${stayId}/export.csv`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    }
     if (!res.ok) {
       throw new Error('Failed to export rooms CSV.');
     }

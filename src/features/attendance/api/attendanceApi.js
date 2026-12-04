@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from '../../../lib/supabaseClient';
+import { getValidAccessToken, refreshAccessTokenOn401 } from '../../../lib/authToken';
 
 const RAILWAY_PROD_URL = 'https://iv-management-system-production.up.railway.app/api';
 
@@ -23,28 +23,12 @@ export const PURPOSE_LABELS = Object.fromEntries(
   PURPOSE_OPTIONS.map((p) => [p.value, p.label])
 );
 
-async function getToken() {
-  if (isSupabaseConfigured && supabase) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const liveToken = data?.session?.access_token;
-      if (liveToken) {
-        localStorage.setItem('iv_auth_token', liveToken);
-        return liveToken;
-      }
-    } catch {
-      // Fallback to stored token
-    }
-  }
-  return localStorage.getItem('iv_auth_token');
-}
-
 /**
  * Attendance API client — NEVER falls back to mock data.
  * Any network failure or non-OK response throws a structured Error.
  */
-async function attRequest(path, options = {}) {
-  const token = await getToken();
+async function attRequest(path, options = {}, retriedAfter401 = false) {
+  const token = await getValidAccessToken();
   const res = await fetch(`${API_BASE}/attendance${path}`, {
     cache: 'no-store',
     ...options,
@@ -54,6 +38,13 @@ async function attRequest(path, options = {}) {
       ...options.headers,
     },
   });
+
+  if (res.status === 401 && !retriedAfter401) {
+    const freshToken = await refreshAccessTokenOn401(token);
+    if (freshToken) {
+      return attRequest(path, options, true);
+    }
+  }
 
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
@@ -153,10 +144,19 @@ export const attendanceApi = {
   },
 
   async downloadCsv(sessionId, filename = `attendance-${sessionId}.csv`) {
-    const token = await getToken();
-    const res = await fetch(`${API_BASE}/attendance/sessions/${sessionId}/export.csv`, {
+    let token = await getValidAccessToken();
+    let res = await fetch(`${API_BASE}/attendance/sessions/${sessionId}/export.csv`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
+    if (res.status === 401) {
+      const fresh = await refreshAccessTokenOn401(token);
+      if (fresh) {
+        token = fresh;
+        res = await fetch(`${API_BASE}/attendance/sessions/${sessionId}/export.csv`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      }
+    }
     if (!res.ok) {
       throw new Error('Failed to export CSV.');
     }

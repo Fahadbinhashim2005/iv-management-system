@@ -139,8 +139,11 @@ export async function requireAuth(req, res, next) {
     }
 
     // 1. Check signed server token first (e.g. Chief Admin fallback session)
-    const serverPayload = verifyServerToken(token);
-    if (serverPayload) {
+    if (token.startsWith('ivsrv.')) {
+      const serverPayload = verifyServerToken(token);
+      if (!serverPayload) {
+        return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+      }
       req.user = {
         id: serverPayload.id,
         username: serverPayload.username || getProfileUsername(serverPayload),
@@ -160,10 +163,20 @@ export async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
     }
 
-    // 3. Verify token with Supabase Auth
-    const verifier = supabaseAdmin || supabasePublic;
-    const { data, error } = await verifier.auth.getUser(token);
+    // 3. Verify token with Supabase Auth (try admin verifier, then public verifier if distinct)
+    const primaryVerifier = supabaseAdmin || supabasePublic;
+    let { data, error } = await primaryVerifier.auth.getUser(token);
+    if ((error || !data?.user) && supabaseAdmin && supabasePublic && primaryVerifier === supabaseAdmin) {
+      const fallback = await supabasePublic.auth.getUser(token);
+      if (!fallback.error && fallback.data?.user) {
+        data = fallback.data;
+        error = null;
+      }
+    }
     if (error || !data?.user) {
+      if (error?.message) {
+        console.warn('[requireAuth] Supabase getUser rejected token:', error.message);
+      }
       return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
     }
 

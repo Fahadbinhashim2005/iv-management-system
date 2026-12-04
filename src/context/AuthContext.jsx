@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { isTokenExpired } from '../lib/authToken';
 import { api } from '../services/api';
 import {
   validateUsername,
@@ -142,25 +143,23 @@ export function AuthProvider({ children }) {
       if (storedUser && storedToken) {
         try {
           const parsed = JSON.parse(storedUser);
-          let isValidJwt = false;
-          if (storedToken.split('.').length === 3 && !storedToken.startsWith('ivsrv.')) {
-            try {
-              const payload = JSON.parse(atob(storedToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-              isValidJwt = !payload.exp || payload.exp * 1000 > Date.now();
-            } catch {
-              isValidJwt = false;
-            }
-          }
           if (isSupabaseConfigured && storedToken.startsWith('demo_token_')) {
             localStorage.removeItem('iv_auth_token');
             localStorage.removeItem('iv_user');
             return false;
           }
-          if (
-            storedToken.startsWith('ivsrv.') ||
-            isValidJwt ||
-            !isSupabaseConfigured
-          ) {
+          if (storedToken.startsWith('ivsrv.')) {
+            if (isTokenExpired(storedToken, 5_000)) {
+              localStorage.removeItem('iv_auth_token');
+              localStorage.removeItem('iv_user');
+              return false;
+            }
+          } else if (storedToken.split('.').length === 3 && isTokenExpired(storedToken, 5_000)) {
+            localStorage.removeItem('iv_auth_token');
+            return false;
+          }
+
+          if (storedToken.startsWith('ivsrv.') || !isTokenExpired(storedToken, 5_000) || !isSupabaseConfigured) {
             setProfile({ ...parsed, username: getProfileUsername(parsed) });
             setUser({
               id: parsed.id,
@@ -196,13 +195,23 @@ export function AuthProvider({ children }) {
       .then(async ({ data: { session: initialSession } }) => {
         if (!mounted) return;
 
-        if (initialSession?.user) {
-          setSession(initialSession);
-          setUser(initialSession.user);
-          if (initialSession.access_token) {
-            localStorage.setItem('iv_auth_token', initialSession.access_token);
+        let activeSession = initialSession;
+        if (activeSession?.access_token && isTokenExpired(activeSession.access_token, 60_000)) {
+          const { data: refreshed } = await supabase.auth.refreshSession().catch(() => ({ data: null }));
+          if (refreshed?.session?.user) {
+            activeSession = refreshed.session;
+          } else {
+            activeSession = null;
           }
-          const userProfile = await loadProfile(initialSession.user.id, initialSession.user);
+        }
+
+        if (activeSession?.user) {
+          setSession(activeSession);
+          setUser(activeSession.user);
+          if (activeSession.access_token) {
+            localStorage.setItem('iv_auth_token', activeSession.access_token);
+          }
+          const userProfile = await loadProfile(activeSession.user.id, activeSession.user);
           if (mounted && userProfile) {
             setProfile(userProfile);
           }
