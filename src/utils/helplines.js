@@ -2,8 +2,8 @@ import { supabase, isSupabaseConfigured } from "../lib/supabaseClient";
 import { tripConfig } from "../config/tripConfig";
 
 function getRoleTitle(row) {
-  const role = String(row.role || "").toLowerCase();
-  const coordType = String(row.coordinator_type || "faculty").toLowerCase();
+  const role = String(row.role || "").trim().toLowerCase();
+  const coordType = String(row.coordinator_type || "faculty").trim().toLowerCase();
   if (role === "admin") return "Chief Faculty Coordinator";
   if (coordType === "student") return "Student Coordinator";
   return "Faculty Coordinator";

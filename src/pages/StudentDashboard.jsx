@@ -53,7 +53,12 @@ function StudentDashboard() {
       .then((list) => {
         if (!active) return;
         const facultyAndChief = list
-          .filter((item) => item.fullName)
+          .filter(
+            (item) =>
+              item.fullName &&
+              item.coordinatorType !== "student" &&
+              String(item.role || "").toLowerCase() !== "student coordinator"
+          )
           .map((item) => item.fullName);
         setDynamicCoordinators(facultyAndChief);
       })

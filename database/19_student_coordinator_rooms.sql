@@ -379,3 +379,43 @@ REVOKE ALL ON FUNCTION public.select_room(UUID, UUID) FROM PUBLIC, anon, authent
 REVOKE ALL ON FUNCTION public.switch_room(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.select_room(UUID, UUID) TO service_role;
 GRANT EXECUTE ON FUNCTION public.switch_room(UUID, UUID, UUID) TO service_role;
+
+-- Ensure get_trip_helplines returns coordinator_type so Student Coordinators
+-- are labelled "Student Coordinator" instead of "Faculty Coordinator".
+DROP FUNCTION IF EXISTS public.get_trip_helplines() CASCADE;
+
+CREATE OR REPLACE FUNCTION public.get_trip_helplines()
+RETURNS TABLE (
+  id UUID,
+  full_name TEXT,
+  role TEXT,
+  coordinator_type TEXT,
+  department TEXT,
+  phone TEXT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    p.id,
+    p.full_name,
+    p.role::text AS role,
+    coalesce(nullif(trim(p.coordinator_type), ''), 'faculty') AS coordinator_type,
+    p.department,
+    p.phone
+  FROM public.profiles p
+  WHERE p.approval_status = 'approved'
+    AND coalesce(p.is_active, TRUE) = TRUE
+    AND p.role::text IN ('admin', 'coordinator')
+  ORDER BY
+    CASE
+      WHEN p.role::text = 'admin' THEN 1
+      WHEN lower(coalesce(nullif(trim(p.coordinator_type), ''), 'faculty')) = 'faculty' THEN 2
+      ELSE 3
+    END,
+    p.full_name ASC;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_trip_helplines() TO authenticated;

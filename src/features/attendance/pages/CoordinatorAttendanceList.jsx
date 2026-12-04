@@ -29,16 +29,38 @@ export default function CoordinatorAttendanceList() {
 
   useEffect(() => {
     const t = setTimeout(loadSessions, 0);
-    return () => clearTimeout(t);
+    const interval = setInterval(loadSessions, 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void loadSessions();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(t);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadSessions]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-emerald-950">Live Attendance</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Display your session QR code for students to scan and manage manual roll-call.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-emerald-950">Live Attendance</h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Display your session QR code for students to scan and manage manual roll-call.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadSessions()}
+          aria-label="Refresh attendance sessions"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 transition"
+        >
+          <RefreshCw size={14} />
+          <span className="hidden sm:inline">Refresh</span>
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

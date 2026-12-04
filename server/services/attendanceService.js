@@ -245,32 +245,59 @@ export function createSupabaseAttendanceStore(getClient) {
 
     async isCoordinatorForVisit(req, userId, visitId) {
       const sb = getClient(req);
-      const { data: visit } = await sb
-        .from('industrial_visits')
-        .select('id, lead_coordinator_id')
-        .eq('id', visitId)
+      const [{ data: visit }, { data: delegated }] = await Promise.all([
+        sb
+          .from('industrial_visits')
+          .select('id, lead_coordinator_id')
+          .eq('id', visitId)
+          .maybeSingle(),
+        sb
+          .from('visit_coordinators')
+          .select('faculty_id')
+          .eq('visit_id', visitId),
+      ]);
+      if (!visit) return false;
+      if (visit.lead_coordinator_id === userId) return true;
+      if ((delegated || []).some((d) => d.faculty_id === userId)) return true;
+      // When no per-visit delegation or coordinator lead is assigned,
+      // all approved active coordinators share access to the tour's visits.
+      if ((delegated || []).length > 0) return false;
+      if (!visit.lead_coordinator_id) return true;
+      const { data: leadProf } = await sb
+        .from('profiles')
+        .select('role')
+        .eq('id', visit.lead_coordinator_id)
         .maybeSingle();
-      if (visit?.lead_coordinator_id === userId) return true;
-
-      const { data: assignment } = await sb
-        .from('visit_coordinators')
-        .select('id')
-        .eq('visit_id', visitId)
-        .eq('faculty_id', userId)
-        .maybeSingle();
-      return Boolean(assignment);
+      return String(leadProf?.role || '').toLowerCase() !== 'coordinator';
     },
 
     async getCoordinatorVisitIds(req, userId) {
       const sb = getClient(req);
-      const [{ data: leadVisits }, { data: delegated }] = await Promise.all([
-        sb.from('industrial_visits').select('id').eq('lead_coordinator_id', userId),
-        sb.from('visit_coordinators').select('visit_id').eq('faculty_id', userId),
+      const [{ data: visits }, { data: delegated }, { data: coordProfiles }] = await Promise.all([
+        sb.from('industrial_visits').select('id, lead_coordinator_id'),
+        sb.from('visit_coordinators').select('visit_id, faculty_id'),
+        sb.from('profiles').select('id').eq('role', 'coordinator'),
       ]);
-      const set = new Set();
-      (leadVisits || []).forEach((v) => set.add(v.id));
-      (delegated || []).forEach((v) => set.add(v.visit_id));
-      return Array.from(set);
+      const coordProfileIds = new Set((coordProfiles || []).map((p) => p.id));
+      const delegatedByVisit = new Map();
+      for (const row of delegated || []) {
+        if (!delegatedByVisit.has(row.visit_id)) {
+          delegatedByVisit.set(row.visit_id, new Set());
+        }
+        delegatedByVisit.get(row.visit_id).add(row.faculty_id);
+      }
+
+      const ids = [];
+      for (const v of visits || []) {
+        const assignedSet = delegatedByVisit.get(v.id);
+        const hasDelegation = Boolean(assignedSet && assignedSet.size > 0);
+        if (v.lead_coordinator_id === userId || assignedSet?.has(userId)) {
+          ids.push(v.id);
+        } else if (!hasDelegation && (!v.lead_coordinator_id || !coordProfileIds.has(v.lead_coordinator_id))) {
+          ids.push(v.id);
+        }
+      }
+      return ids;
     },
 
     async isActiveStaffForVisit(req, userId, visitId) {
