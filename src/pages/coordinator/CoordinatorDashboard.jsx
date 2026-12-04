@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   FileSpreadsheet,
   UserCheck,
+  Pin,
 } from "lucide-react";
 
 function getTimeGreeting() {
@@ -447,7 +448,14 @@ export default function CoordinatorDashboard() {
             </div>
             {latestNotice ? (
               <>
-                <p className="text-sm font-semibold text-gray-900">{latestNotice.title}</p>
+                <div className="flex items-center gap-2">
+                  {latestNotice.isPinned && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      <Pin size={10} className="fill-amber-500 text-amber-700" /> Pinned
+                    </span>
+                  )}
+                  <p className="text-sm font-semibold text-gray-900 truncate">{latestNotice.title}</p>
+                </div>
                 <p className="line-clamp-3 text-xs text-gray-500">{latestNotice.content}</p>
               </>
             ) : (

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Clock,
   User,
@@ -13,15 +13,8 @@ import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncement
 import { LinkifiedText } from "../features/updates/utils/linkifyText";
 import { getLinkAppMeta } from "../features/updates/utils/linkAppMeta";
 
-const CATEGORY_LABELS = {
-  urgent: "Urgent",
-  logistics: "Logistics",
-  general: "General",
-  info: "Info",
-};
-
 export default function StudentAnnouncements() {
-  const [filter, setFilter] = useState("all");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   // StudentLayout handles live audio + OS notifications globally; here we just read & mark seen
@@ -34,75 +27,84 @@ export default function StudentAnnouncements() {
     markAllSeen();
   }, [markAllSeen]);
 
-  const filteredAnnouncements = announcements.filter((item) => {
-    const matchesCategory = filter === "all" || item.category === filter;
+  const pinnedCount = useMemo(
+    () => announcements.filter((a) => Boolean(a.isPinned)).length,
+    [announcements]
+  );
+
+  const filteredAnnouncements = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      (item.title || "").toLowerCase().includes(q) ||
-      (item.content || "").toLowerCase().includes(q) ||
-      (item.instructions || "").toLowerCase().includes(q) ||
-      (item.author || "").toLowerCase().includes(q);
-    return matchesCategory && matchesSearch;
-  });
+    return [...announcements]
+      .filter((item) => {
+        if (pinnedOnly && !item.isPinned) return false;
+        if (!q) return true;
+        return (
+          (item.title || "").toLowerCase().includes(q) ||
+          (item.content || "").toLowerCase().includes(q) ||
+          (item.instructions || "").toLowerCase().includes(q) ||
+          (item.locationName || "").toLowerCase().includes(q) ||
+          (item.author || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
+  }, [announcements, pinnedOnly, searchQuery]);
 
   return (
     <div className="space-y-6">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-emerald-700">Official Notices</p>
-              <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
-                Tour Updates &amp; Announcements
-              </h1>
-                <p className="mt-1 text-xs sm:text-sm text-gray-500">
-                  Real-time instructions, circulars, and Google Maps locations from your coordinators.
-                </p>
-            </div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-emerald-700">Official Notices</p>
+          <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
+            Tour Updates &amp; Announcements
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-gray-500">
+            Real-time instructions, circulars, and Google Maps locations from your coordinators.
+          </p>
+        </div>
 
-            <button
-              type="button"
-              onClick={refresh}
-              aria-label="Refresh announcements"
-              title="Refresh announcements"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-2xs hover:bg-gray-50 active:scale-95 transition"
-            >
-              <RefreshCw size={16} />
-            </button>
-          </div>
+        <button
+          type="button"
+          onClick={refresh}
+          aria-label="Refresh announcements"
+          title="Refresh announcements"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-700 shadow-2xs hover:bg-gray-50 active:scale-95 transition"
+        >
+          <RefreshCw size={16} />
+        </button>
+      </div>
 
-          {/* Search & Single-Row Sliding Filter Badges */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div
-                data-no-swipe
-                className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 -mx-0.5 px-0.5"
-              >
-                {[
-                  { value: "all", label: "All" },
-                  { value: "urgent", label: "Urgent" },
-                  { value: "logistics", label: "Logistics" },
-                  { value: "general", label: "General" },
-                  { value: "info", label: "Info" },
-                ].map((tag) => {
-                  const count =
-                    tag.value === "all"
-                      ? announcements.length
-                      : announcements.filter((a) => a.category === tag.value).length;
-                  return (
-                    <button
-                      key={tag.value}
-                      type="button"
-                      aria-pressed={filter === tag.value}
-                      onClick={() => setFilter(tag.value)}
-                      className={`shrink-0 whitespace-nowrap min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
-                        filter === tag.value
-                          ? "bg-emerald-600 text-white shadow-sm"
-                          : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-700"
-                      }`}
-                    >
-                      {tag.label} ({count})
-                    </button>
-            );
-          })}
+      {/* Search & Pinned Filter */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={!pinnedOnly}
+            onClick={() => setPinnedOnly(false)}
+            className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              !pinnedOnly
+                ? "bg-emerald-600 text-white shadow-sm"
+                : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-700"
+            }`}
+          >
+            All ({announcements.length})
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={pinnedOnly}
+            onClick={() => setPinnedOnly(true)}
+            className={`inline-flex items-center gap-1.5 min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              pinnedOnly
+                ? "bg-amber-500 text-white shadow-sm"
+                : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-amber-50 hover:text-amber-800"
+            }`}
+          >
+            <Pin size={13} className={pinnedOnly ? "fill-white" : ""} />
+            <span>Pinned ({pinnedCount})</span>
+          </button>
         </div>
 
         <div className="relative w-full sm:max-w-xs">
@@ -131,35 +133,24 @@ export default function StudentAnnouncements() {
         </div>
       ) : filteredAnnouncements.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center text-xs text-gray-500">
-          No notices in this category yet.
+          {pinnedOnly ? "No pinned notices right now." : "No notices published yet."}
         </div>
       ) : (
         <div className="space-y-4">
           {filteredAnnouncements.map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md sm:p-6"
+              className={`rounded-2xl bg-white p-5 shadow-sm ring-1 transition hover:shadow-md sm:p-6 ${
+                item.isPinned ? "ring-amber-200/80" : "ring-gray-100"
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py - 0.5 text - xs font - bold ${
-                    item.category === "urgent"
-                      ? "bg-red-100 text-red-800"
-                      : item.category === "logistics"
-                        ? "bg-blue-100 text-blue-800"
-                        : item.category === "info"
-                          ? "bg-purple-100 text-purple-800"
-                          : "bg-gray-100 text-gray-800"
-                  } `}
-                  >
-                    {CATEGORY_LABELS[item.category] || item.category}
-                  </span>
-                  {item.isPinned && (
-                    <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
-                      <Pin size={11} /> Pinned
+                  {item.isPinned ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                      <Pin size={11} className="fill-amber-500 text-amber-700" /> Pinned
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="flex items-center gap-1.5 text-xs text-gray-400">
@@ -175,7 +166,7 @@ export default function StudentAnnouncements() {
                 </div>
               </div>
 
-              <h3 className="mt-3 text-base font-bold text-emerald-950 sm:text-lg">
+              <h3 className="mt-2.5 text-base font-bold text-emerald-950 sm:text-lg">
                 {item.title}
               </h3>
 

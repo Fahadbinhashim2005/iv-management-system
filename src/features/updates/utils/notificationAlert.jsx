@@ -148,20 +148,20 @@ export function triggerAnnouncementAlert(announcement, { onView } = {}) {
     (t) => (
       <div
         className={`max-w-sm w-full rounded-2xl border bg-white p-4 shadow-xl transition ${
-          announcement.category === 'urgent'
-            ? 'border-red-300 ring-2 ring-red-200'
+          announcement.isPinned
+            ? 'border-amber-300 ring-2 ring-amber-200'
             : 'border-emerald-200 ring-1 ring-emerald-100'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
-              announcement.category === 'urgent'
-                ? 'bg-red-100 text-red-800'
+              announcement.isPinned
+                ? 'bg-amber-100 text-amber-800'
                 : 'bg-emerald-100 text-emerald-800'
             }`}
           >
-            {announcement.category || 'Notice'}
+            {announcement.isPinned ? 'Pinned Notice' : 'Broadcast Notice'}
           </span>
           <button
             type="button"

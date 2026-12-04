@@ -444,50 +444,40 @@ function StudentDashboard() {
           </div>
         ) : (
           <div className="mt-4 space-y-2.5">
-            {recentNotices.map((notice) => {
-              const cat = String(notice.category || "general").toLowerCase();
-              const badgeTone =
-                cat === "urgent"
-                  ? "bg-red-100 text-red-700"
-                  : cat === "logistics"
-                    ? "bg-amber-100 text-amber-800"
-                    : "bg-emerald-100 text-emerald-800";
-              return (
-                <button
-                  key={notice.id}
-                  type="button"
-                  onClick={() => navigate("/student/announcements")}
-                  className="w-full rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 text-left transition hover:bg-emerald-50/50 hover:border-emerald-200"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {notice.isPinned && (
-                        <Pin size={12} className="shrink-0 text-amber-600" />
-                      )}
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${badgeTone}`}>
-                        {cat}
-                      </span>
-                      <p className="truncate text-xs font-bold text-emerald-950">
-                        {notice.title}
-                      </p>
-                    </div>
-                    {notice.createdAt && (
-                      <span className="shrink-0 text-[10px] font-medium text-gray-400">
-                        {new Date(notice.createdAt).toLocaleString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+            {recentNotices.map((notice) => (
+              <button
+                key={notice.id}
+                type="button"
+                onClick={() => navigate("/student/announcements")}
+                className="w-full rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 text-left transition hover:bg-emerald-50/50 hover:border-emerald-200"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {notice.isPinned && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                        <Pin size={10} className="fill-amber-500 text-amber-700" /> Pinned
                       </span>
                     )}
+                    <p className="truncate text-xs font-bold text-emerald-950">
+                      {notice.title}
+                    </p>
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-xs text-gray-600">
-                    {notice.content}
-                  </p>
-                </button>
-              );
-            })}
+                  {notice.createdAt && (
+                    <span className="shrink-0 text-[10px] font-medium text-gray-400">
+                      {new Date(notice.createdAt).toLocaleString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 line-clamp-2 text-xs text-gray-600">
+                  {notice.content}
+                </p>
+              </button>
+            ))}
           </div>
         )}
       </section>

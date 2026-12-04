@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import toast from "react-hot-toast";
 import {
   Bell,
@@ -9,9 +9,13 @@ import {
   MapPin,
   ExternalLink,
   Volume2,
+  VolumeX,
   ListChecks,
   RefreshCw,
   Link2,
+  Search,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import { updatesApi } from "../../features/updates/api/updatesApi";
 import { fetchVapidStatus } from "../../utils/pushClient";
@@ -19,20 +23,13 @@ import { markAnnouncementSeen } from "../../features/updates/hooks/useAnnounceme
 import { LinkifiedText } from "../../features/updates/utils/linkifyText";
 import { getLinkAppMeta } from "../../features/updates/utils/linkAppMeta";
 
-const CATEGORY_LABELS = {
-  urgent: "Urgent",
-  logistics: "Logistics",
-  general: "General",
-  info: "Info",
-};
-
 export default function CoordinatorAnnouncements() {
   const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [newTitle, setNewTitle] = useState("");
-  const [newCategory, setNewCategory] = useState("urgent");
   const [newContent, setNewContent] = useState("");
   const [newInstructions, setNewInstructions] = useState("");
   const [locationName, setLocationName] = useState("");
@@ -45,27 +42,44 @@ export default function CoordinatorAnnouncements() {
   const [playSound, setPlaySound] = useState(true);
   const [pushReady, setPushReady] = useState(true);
 
+  // Compact expandable panels for optional fields
+  const [expandedPanel, setExpandedPanel] = useState(null); // null | 'instructions' | 'maps' | 'link'
+
+  // Feed filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [pinnedOnly, setPinnedOnly] = useState(false);
+
   useEffect(() => {
     fetchVapidStatus()
       .then((res) => setPushReady(Boolean(res?.configured)))
       .catch(() => {});
   }, []);
 
-  const loadAnnouncements = useCallback(async () => {
+  const loadAnnouncements = useCallback(async (isManual = false) => {
     try {
+      if (isManual) setRefreshing(true);
       const data = await updatesApi.getAll();
       setAnnouncements(data || []);
     } catch (err) {
       toast.error(err.message || "Failed to load broadcasts");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(loadAnnouncements, 0);
+    const t = setTimeout(() => void loadAnnouncements(false), 0);
     return () => clearTimeout(t);
   }, [loadAnnouncements]);
+
+  const togglePanel = (panel) => {
+    setExpandedPanel((prev) => (prev === panel ? null : panel));
+  };
+
+  const hasInstructions = Boolean(newInstructions.trim());
+  const hasMaps = Boolean(locationName.trim() || locationUrl.trim());
+  const hasLink = Boolean(actionLabel.trim() || actionUrl.trim());
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -80,7 +94,7 @@ export default function CoordinatorAnnouncements() {
         setLocationLng(lng);
         setLocationUrl(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`);
         if (!locationName) setLocationName(`Pinned GPS (${lat}, ${lng})`);
-        toast.success("Current GPS location attached for Google Maps!");
+        toast.success("Current GPS location attached!");
       },
       () => toast.error("Unable to get GPS location. Please allow location permission.")
     );
@@ -93,7 +107,7 @@ export default function CoordinatorAnnouncements() {
     try {
       const { announcement: created, push } = await updatesApi.broadcastWithStatus({
         title: newTitle.trim(),
-        category: newCategory,
+        category: "general",
         content: newContent.trim(),
         instructions: newInstructions.trim() || null,
         locationName: locationName.trim() || null,
@@ -117,6 +131,7 @@ export default function CoordinatorAnnouncements() {
       setActionLabel("");
       setActionUrl("");
       setIsPinned(false);
+      setExpandedPanel(null);
 
       if (push && !push.configured) {
         setPushReady(false);
@@ -124,7 +139,7 @@ export default function CoordinatorAnnouncements() {
       } else if (push && push.sent > 0) {
         toast.success(`Notice published! Push notification sent to ${push.sent} device(s).`);
       } else {
-        toast.success("Notice published. Subscribed users receive push alerts automatically.");
+        toast.success("Notice published. Subscribed users receive alerts automatically.");
       }
     } catch (err) {
       toast.error(err.message || "Failed to broadcast notice");
@@ -145,15 +160,35 @@ export default function CoordinatorAnnouncements() {
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (item) => {
+    if (!window.confirm(`Delete broadcast "${item.title}"?`)) return;
     try {
-      await updatesApi.remove(id);
-      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+      await updatesApi.remove(item.id);
+      setAnnouncements((prev) => prev.filter((a) => a.id !== item.id));
       toast.success("Broadcast removed");
     } catch (err) {
       toast.error(err.message || "Failed to delete broadcast");
     }
   };
+
+  const visibleAnnouncements = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return [...announcements]
+      .filter((item) => {
+        if (pinnedOnly && !item.isPinned) return false;
+        if (!q) return true;
+        return (
+          (item.title || "").toLowerCase().includes(q) ||
+          (item.content || "").toLowerCase().includes(q) ||
+          (item.instructions || "").toLowerCase().includes(q) ||
+          (item.locationName || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
+  }, [announcements, searchQuery, pinnedOnly]);
 
   return (
     <div className="space-y-6">
@@ -163,16 +198,14 @@ export default function CoordinatorAnnouncements() {
           <h1 className="mt-1 text-2xl font-extrabold text-emerald-950 sm:text-3xl">
             Publish Notices &amp; Live Locations
           </h1>
-          <p className="mt-1 text-xs text-gray-500 sm:text-sm">
-            Publish instructions, Google Maps locations, and in-app alerts that students receive while the app is open.
-          </p>
         </div>
         <button
           type="button"
-          onClick={loadAnnouncements}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50"
+          onClick={() => loadAnnouncements(true)}
+          disabled={refreshing}
+          className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 active:scale-95 transition disabled:opacity-60"
         >
-          <RefreshCw size={14} /> Refresh
+          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} /> Refresh
         </button>
       </div>
 
@@ -186,31 +219,36 @@ export default function CoordinatorAnnouncements() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[430px_minmax(0,1fr)]">
-        {/* Post Form Card */}
-        <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100">
-          <div className="flex items-center gap-2 mb-4">
-            <Bell size={18} className="text-emerald-800" />
-            <h3 className="font-extrabold text-emerald-950 text-sm">Create Broadcast</h3>
-          </div>
-
-          <form onSubmit={handlePost} className="space-y-3.5">
-            <div>
-              <label className="block text-xs font-bold text-gray-700">Notice Category</label>
-              <select
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
-              >
-                <option value="urgent">Urgent Action Required</option>
-                <option value="logistics">Travel &amp; Logistics</option>
-                <option value="general">General Notice</option>
-                <option value="info">Academic Briefing</option>
-              </select>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[410px_minmax(0,1fr)] lg:items-start">
+        {/* Streamlined Post Form Card */}
+        <div className="rounded-3xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-gray-100 lg:sticky lg:top-6">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <Bell size={18} className="text-emerald-800" />
+              <h3 className="font-extrabold text-emerald-950 text-sm">Create Broadcast</h3>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setIsPinned((prev) => !prev)}
+              aria-pressed={isPinned}
+              title={isPinned ? "Pinned to top" : "Pin notice to top"}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold border transition ${
+                isPinned
+                  ? "border-amber-300 bg-amber-50 text-amber-800 shadow-2xs"
+                  : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-800"
+              }`}
+            >
+              <Pin size={13} className={isPinned ? "fill-amber-500 text-amber-600" : ""} />
+              <span>{isPinned ? "Pinned" : "Pin"}</span>
+            </button>
+          </div>
+
+          <form onSubmit={handlePost} className="space-y-3">
             <div>
-              <label className="block text-xs font-bold text-gray-700">Notice Title</label>
+              <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
+                Notice Title *
+              </label>
               <input
                 type="text"
                 required
@@ -219,121 +257,219 @@ export default function CoordinatorAnnouncements() {
                 placeholder="e.g. Assemble at Bus Bay #2"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-gray-200 px-3 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700">Message</label>
+              <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider">
+                Message *
+              </label>
               <textarea
                 rows={3}
                 required
-                placeholder="Type the main announcement message..."
+                placeholder="Type the announcement message..."
                 value={newContent}
                 onChange={(e) => setNewContent(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
               />
             </div>
 
-            <div>
-              <label className="flex items-center gap-1.5 text-xs font-bold text-gray-700">
-                <ListChecks size={14} className="text-emerald-700" />
-                Instructions for Students (optional)
-              </label>
-              <textarea
-                rows={2}
-                placeholder="e.g. Carry College ID, wear formal shoes, board by 6:15 AM."
-                value={newInstructions}
-                onChange={(e) => setNewInstructions(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
-              />
-            </div>
-
-            {/* Google Maps Location */}
-            <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
-                  <MapPin size={14} className="text-emerald-700" />
-                  Google Maps Location (optional)
-                </span>
+            {/* Single Compact Row for Optional Tools: Instructions, Maps Icon, App Link Icon, Sound */}
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {/* Shrunk optional Instructions toggle */}
                 <button
                   type="button"
-                  onClick={handleUseCurrentLocation}
-                  className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline"
+                  onClick={() => togglePanel("instructions")}
+                  aria-expanded={expandedPanel === "instructions"}
+                  title="Optional instructions for students"
+                  className={`relative inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition ${
+                    expandedPanel === "instructions" || hasInstructions
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                      : "border-gray-200 bg-gray-50/70 text-gray-600 hover:bg-gray-100"
+                  }`}
                 >
-                  Use My GPS
+                  <ListChecks size={14} className="shrink-0 text-emerald-700" />
+                  <span className="truncate">Instructions</span>
+                  <ChevronDown
+                    size={12}
+                    className={`shrink-0 transition-transform ${
+                      expandedPanel === "instructions" ? "rotate-180" : ""
+                    }`}
+                  />
+                  {hasInstructions && expandedPanel !== "instructions" && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                  )}
+                </button>
+
+                {/* Maps icon toggle */}
+                <button
+                  type="button"
+                  onClick={() => togglePanel("maps")}
+                  aria-expanded={expandedPanel === "maps"}
+                  aria-label="Add Google Maps location"
+                  title="Google Maps location (optional)"
+                  className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                    expandedPanel === "maps" || hasMaps
+                      ? "border-blue-300 bg-blue-50 text-blue-700"
+                      : "border-gray-200 bg-gray-50/70 text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  <MapPin size={15} />
+                  {hasMaps && (
+                    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-blue-600" />
+                  )}
+                </button>
+
+                {/* App / Group Link icon toggle */}
+                <button
+                  type="button"
+                  onClick={() => togglePanel("link")}
+                  aria-expanded={expandedPanel === "link"}
+                  aria-label="Add Group or App link"
+                  title="Group or App link (optional)"
+                  className={`relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition ${
+                    expandedPanel === "link" || hasLink
+                      ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                      : "border-gray-200 bg-gray-50/70 text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  <Link2 size={15} />
+                  {hasLink && (
+                    <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-indigo-600" />
+                  )}
                 </button>
               </div>
 
-              <input
-                type="text"
-                placeholder="Location / Venue name (e.g. Kottayam Railway Station)"
-                value={locationName}
-                onChange={(e) => setLocationName(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
-              />
-
-              <input
-                type="url"
-                placeholder="Google Maps link (auto-generated if left blank)"
-                value={locationUrl}
-                onChange={(e) => setLocationUrl(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
-              />
+              {/* Sound toggle */}
+              <button
+                type="button"
+                onClick={() => setPlaySound((prev) => !prev)}
+                aria-pressed={playSound}
+                title={playSound ? "Alert sound enabled" : "Alert sound muted"}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition shrink-0 ${
+                  playSound
+                    ? "border-emerald-200 bg-emerald-50/70 text-emerald-800"
+                    : "border-gray-200 bg-gray-50 text-gray-500"
+                }`}
+              >
+                {playSound ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                <span className="hidden sm:inline">{playSound ? "Sound" : "Muted"}</span>
+              </button>
             </div>
 
-            {/* External / Group Link */}
-            <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-3.5 space-y-2.5">
-              <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
-                <Link2 size={14} className="text-blue-700" />
-                Group or App Link (optional)
-              </span>
-
-              <input
-                type="text"
-                maxLength={80}
-                placeholder="Button label (e.g. Join WhatsApp Group, Open Drive Photos)"
-                value={actionLabel}
-                onChange={(e) => setActionLabel(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
-              />
-
-              <input
-                type="url"
-                placeholder="https://chat.whatsapp.com/... or any app link"
-                value={actionUrl}
-                onChange={(e) => setActionUrl(e.target.value)}
-                className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={playSound}
-                  onChange={(e) => setPlaySound(e.target.checked)}
-                  className="h-4 w-4 rounded text-emerald-700"
+            {/* Expanded Optional Detail Views */}
+            {expandedPanel === "instructions" && (
+              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3 space-y-2 animate-fade-in">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-950">
+                    <ListChecks size={13} className="text-emerald-700" />
+                    Instructions for Students (optional)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedPanel(null)}
+                    aria-label="Collapse instructions"
+                    className="rounded-lg p-1 text-gray-400 hover:bg-white hover:text-gray-700"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="e.g. Carry College ID, wear formal shoes, board by 6:15 AM."
+                  value={newInstructions}
+                  onChange={(e) => setNewInstructions(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white p-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
                 />
-                <Volume2 size={14} className="text-emerald-700" />
-                Play special alert sound
-              </label>
+              </div>
+            )}
 
-              <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+            {expandedPanel === "maps" && (
+              <div className="rounded-2xl border border-blue-200/80 bg-blue-50/40 p-3 space-y-2 animate-fade-in">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-950">
+                    <MapPin size={13} className="text-blue-700" />
+                    Google Maps Location (optional)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleUseCurrentLocation}
+                      className="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline"
+                    >
+                      Use My GPS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedPanel(null)}
+                      aria-label="Collapse maps fields"
+                      className="rounded-lg p-1 text-gray-400 hover:bg-white hover:text-gray-700"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+
                 <input
-                  type="checkbox"
-                  checked={isPinned}
-                  onChange={(e) => setIsPinned(e.target.checked)}
-                  className="h-4 w-4 rounded text-emerald-700"
+                  type="text"
+                  placeholder="Venue name (e.g. Kottayam Railway Station)"
+                  value={locationName}
+                  onChange={(e) => setLocationName(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-blue-600 focus:outline-none"
                 />
-                Pin to top
-              </label>
-            </div>
+
+                <input
+                  type="url"
+                  placeholder="Google Maps link (auto-generated if left blank)"
+                  value={locationUrl}
+                  onChange={(e) => setLocationUrl(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+            )}
+
+            {expandedPanel === "link" && (
+              <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3 space-y-2 animate-fade-in">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-950">
+                    <Link2 size={13} className="text-indigo-700" />
+                    Group or App Link (optional)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedPanel(null)}
+                    aria-label="Collapse link fields"
+                    className="rounded-lg p-1 text-gray-400 hover:bg-white hover:text-gray-700"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  maxLength={80}
+                  placeholder="Button label (e.g. Join WhatsApp Group)"
+                  value={actionLabel}
+                  onChange={(e) => setActionLabel(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-indigo-600 focus:outline-none"
+                />
+
+                <input
+                  type="url"
+                  placeholder="https://chat.whatsapp.com/... or any app link"
+                  value={actionUrl}
+                  onChange={(e) => setActionUrl(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 focus:border-indigo-600 focus:outline-none"
+                />
+              </div>
+            )}
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-emerald-800 py-3 text-xs font-extrabold text-white shadow-md transition hover:bg-emerald-900 active:scale-95 disabled:opacity-60"
+              className="w-full flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-800 py-2.5 text-xs font-extrabold text-white shadow-md transition hover:bg-emerald-900 active:scale-95 disabled:opacity-60"
             >
               <Send size={15} />
               <span>{submitting ? "Sending Broadcast..." : "Broadcast Notice & Alert Students"}</span>
@@ -342,10 +478,40 @@ export default function CoordinatorAnnouncements() {
         </div>
 
         {/* Active Broadcasts Feed */}
-        <div className="space-y-4">
-          <h3 className="font-extrabold text-emerald-950 text-sm">
-            Active Broadcasts ({announcements.length})
-          </h3>
+        <div className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <h3 className="font-extrabold text-emerald-950 text-sm">
+              Active Broadcasts ({visibleAnnouncements.length})
+            </h3>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-52">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search notices..."
+                  aria-label="Search broadcasts"
+                  className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPinnedOnly((prev) => !prev)}
+                aria-pressed={pinnedOnly}
+                className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold transition shrink-0 ${
+                  pinnedOnly
+                    ? "border-amber-300 bg-amber-50 text-amber-800"
+                    : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                <Pin size={13} className={pinnedOnly ? "fill-amber-500 text-amber-600" : ""} />
+                <span>Pinned</span>
+              </button>
+            </div>
+          </div>
 
           {loading ? (
             <div className="space-y-3">
@@ -353,35 +519,26 @@ export default function CoordinatorAnnouncements() {
                 <div key={i} className="h-32 rounded-2xl bg-white motion-safe:animate-pulse border border-gray-100" />
               ))}
             </div>
-          ) : announcements.length === 0 ? (
+          ) : visibleAnnouncements.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center text-xs text-gray-500">
-              No broadcasts sent yet. Use the form to alert students.
+              {announcements.length === 0
+                ? "No broadcasts sent yet. Use the form to alert students."
+                : "No broadcasts match your filter."}
             </div>
           ) : (
-            <div className="space-y-3.5">
-              {announcements.map((item) => (
+            <div className="space-y-3">
+              {visibleAnnouncements.map((item) => (
                 <div
                   key={item.id}
-                  className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-100 transition hover:shadow-md"
+                  className={`rounded-2xl bg-white p-5 shadow-sm ring-1 transition hover:shadow-md ${
+                    item.isPinned ? "ring-amber-200/80" : "ring-gray-100"
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          item.category === "urgent"
-                            ? "bg-red-100 text-red-800"
-                            : item.category === "logistics"
-                            ? "bg-blue-100 text-blue-800"
-                            : item.category === "info"
-                            ? "bg-purple-100 text-purple-800"
-                            : "bg-gray-100 text-gray-800"
-                        }`}
-                      >
-                        {CATEGORY_LABELS[item.category] || item.category}
-                      </span>
                       {item.isPinned && (
-                        <span className="flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">
-                          <Pin size={11} /> Pinned
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                          <Pin size={11} className="fill-amber-500 text-amber-700" /> Pinned
                         </span>
                       )}
                       <span className="flex items-center gap-1 text-[11px] text-gray-400">
@@ -400,20 +557,20 @@ export default function CoordinatorAnnouncements() {
                         type="button"
                         onClick={() => handleTogglePin(item)}
                         aria-label={item.isPinned ? `Unpin ${item.title}` : `Pin ${item.title}`}
-                        className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 transition ${
+                        className={`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg p-1.5 transition ${
                           item.isPinned
                             ? "bg-amber-50 text-amber-700"
                             : "text-gray-500 hover:bg-gray-100 hover:text-gray-800"
                         }`}
                         title={item.isPinned ? "Unpin" : "Pin"}
                       >
-                        <Pin size={15} />
+                        <Pin size={15} className={item.isPinned ? "fill-amber-500 text-amber-700" : ""} />
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(item.id)}
+                        onClick={() => handleDelete(item)}
                         aria-label={`Delete ${item.title}`}
-                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-600 transition"
+                        className="flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg p-1.5 text-gray-500 hover:bg-red-50 hover:text-red-600 transition"
                         title="Delete notice"
                       >
                         <Trash2 size={15} />
