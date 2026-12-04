@@ -3,6 +3,7 @@ import { requireAuth, requireRole, supabaseAdmin } from '../middleware/auth.js';
 import {
   isValidCoachLabel,
   normalizeCoachLabel,
+  parseSeatNumbersSpec,
   validateTrackingUrl,
 } from '../../shared/transport.js';
 import { createSupabaseTransportStore } from '../services/transportStore.js';
@@ -102,7 +103,30 @@ export function createTransportRouter({
             });
           }
           seenLabels.add(lbl);
-          const sc = Number(rawCoach?.seatCount);
+          let parsedSeatNumbers = null;
+          if (Array.isArray(rawCoach?.seatNumbers) && rawCoach.seatNumbers.length > 0) {
+            parsedSeatNumbers = Array.from(
+              new Set(
+                rawCoach.seatNumbers
+                  .map((n) => Number(n))
+                  .filter((n) => Number.isInteger(n) && n >= 1 && n <= 200)
+              )
+            ).sort((a, b) => a - b);
+            if (parsedSeatNumbers.length === 0 || parsedSeatNumbers.length > 200) {
+              return res.status(400).json({
+                ok: false,
+                error: `Coach "${lbl}" must have 1 to 200 valid seat numbers.`,
+              });
+            }
+          } else if (typeof rawCoach?.seatNumbers === 'string' && rawCoach.seatNumbers.trim()) {
+            const parsed = parseSeatNumbersSpec(rawCoach.seatNumbers);
+            if (!parsed.valid) {
+              return res.status(400).json({ ok: false, error: `Coach "${lbl}": ${parsed.error}` });
+            }
+            parsedSeatNumbers = parsed.seats;
+          }
+
+          const sc = parsedSeatNumbers ? parsedSeatNumbers.length : Number(rawCoach?.seatCount);
           if (!Number.isInteger(sc) || sc < 1 || sc > 200) {
             return res.status(400).json({
               ok: false,
@@ -113,6 +137,7 @@ export function createTransportRouter({
             label: lbl,
             coachClass: rawCoach?.coachClass ? String(rawCoach.coachClass).trim().slice(0, 20) : null,
             seatCount: sc,
+            seatNumbers: parsedSeatNumbers,
             useBerths: Boolean(rawCoach?.useBerths),
           });
         }
@@ -294,11 +319,12 @@ export function createTransportRouter({
         return res.status(201).json({ ok: true, data: created });
       }
 
-      const { label, coachClass = null, seatCount = 72, useBerths = false } = body;
+      const { label, coachClass = null, seatCount = 72, seatNumbers = null, useBerths = false } = body;
       const created = await getStore().createCoach(req.params.id, {
         label,
         coachClass,
         seatCount,
+        seatNumbers,
         useBerths,
       });
       return res.status(201).json({ ok: true, data: created });

@@ -25,6 +25,7 @@ import { getProfileUsername } from "../../../shared/username";
 import {
   isValidCoachLabel,
   normalizeCoachLabel,
+  parseSeatNumbersSpec,
   validateTrackingUrl,
 } from "../../../shared/transport";
 import CoachManagerModal from "../../features/transport/components/CoachManagerModal";
@@ -40,7 +41,7 @@ const EMPTY_UNIT_FORM = {
   trackingUrl: "",
   notes: "",
   busSeatCount: "",
-  coaches: [{ label: "", coachClass: "", seatCount: "72", useBerths: true }],
+  coaches: [{ label: "", coachClass: "", seatSpec: "", seatCount: "72", useBerths: true }],
 };
 
 export default function AdminTransport() {
@@ -162,9 +163,44 @@ export default function AdminTransport() {
     setUnitForm({
       ...EMPTY_UNIT_FORM,
       mode: defaultMode,
-      coaches: [{ label: "", coachClass: "", seatCount: "72", useBerths: true }],
+      coaches: [{ label: "", coachClass: "", seatSpec: "", seatCount: "72", useBerths: true }],
     });
     setUnitModalOpen(true);
+  };
+
+  const applyTamilnaduPreset = () => {
+    setUnitForm((f) => ({
+      ...f,
+      mode: "train",
+      name: "TAMILNADU SF EXP",
+      number: "12622",
+      departurePoint: "NEW DELHI (NDLS)",
+      departureTime: "21:05 11-Dec-2026",
+      coaches: [
+        {
+          label: "B2",
+          coachClass: "3A",
+          seatSpec: "17-22, 25-30",
+          seatCount: "12",
+          useBerths: true,
+        },
+        {
+          label: "B4",
+          coachClass: "3A",
+          seatSpec: "28-30, 32, 56, 58-62, 64-70, 72",
+          seatCount: "18",
+          useBerths: true,
+        },
+        {
+          label: "B5",
+          coachClass: "3A",
+          seatSpec: "34-38, 40, 42-46, 48-56, 65-70",
+          seatCount: "26",
+          useBerths: true,
+        },
+      ],
+    }));
+    toast.success("Loaded 12622 Tamilnadu SF Exp with 56 exact booked seats (B2, B4, B5).");
   };
 
   const openEditUnit = (u) => {
@@ -213,8 +249,17 @@ export default function AdminTransport() {
           return;
         }
         seen.add(cleanLabel);
-        const sc = Number(row.seatCount);
-        if (!Number.isInteger(sc) || sc < 1 || sc > 200) {
+        let seatNumbers = null;
+        let sc = Number(row.seatCount);
+        if (String(row.seatSpec || "").trim()) {
+          const parsed = parseSeatNumbersSpec(row.seatSpec);
+          if (!parsed.valid) {
+            toast.error(`Coach ${cleanLabel}: ${parsed.error}`);
+            return;
+          }
+          seatNumbers = parsed.seats;
+          sc = parsed.seats.length;
+        } else if (!Number.isInteger(sc) || sc < 1 || sc > 200) {
           toast.error(`Seat count for coach ${cleanLabel} must be between 1 and 200.`);
           return;
         }
@@ -222,6 +267,7 @@ export default function AdminTransport() {
           label: cleanLabel,
           coachClass: String(row.coachClass || "").trim() || null,
           seatCount: sc,
+          seatNumbers,
           useBerths: Boolean(row.useBerths),
         });
       }
@@ -1122,16 +1168,37 @@ export default function AdminTransport() {
               </p>
             </div>
 
+            {!unitForm.id && unitForm.mode === "train" && coachesSchemaReady && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold text-emerald-950">
+                    Next Train Ticket Preset
+                  </p>
+                  <p className="text-[10px] text-emerald-800">
+                    Pre-fill 12622 Tamilnadu SF Exp with only the 56 booked seats (B2, B4, B5).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={applyTamilnaduPreset}
+                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                >
+                  <Sparkles size={12} />
+                  <span>Load 12622 Seats</span>
+                </button>
+              </div>
+            )}
+
             {/* Initial Coaches & Seats (Train create) */}
             {!unitForm.id && unitForm.mode === "train" && coachesSchemaReady && (
               <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-xs font-extrabold text-emerald-950">
-                      Coaches &amp; Seats
+                      Coaches &amp; Booked Seats
                     </p>
                     <p className="text-[11px] text-gray-500">
-                      Coach number is alphanumeric (e.g. S1, B2, A1). Seats are generated 1..N.
+                      Alphanumeric Coach No. (e.g. B2, B4, B5) + specific booked seats (e.g. 17-22, 25-30) or total count.
                     </p>
                   </div>
                   <button
@@ -1141,7 +1208,7 @@ export default function AdminTransport() {
                         ...f,
                         coaches: [
                           ...(f.coaches || []),
-                          { label: "", coachClass: "", seatCount: "72", useBerths: true },
+                          { label: "", coachClass: "", seatSpec: "", seatCount: "72", useBerths: true },
                         ],
                       }))
                     }
@@ -1157,7 +1224,7 @@ export default function AdminTransport() {
                       key={idx}
                       className="grid grid-cols-12 items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-gray-100"
                     >
-                      <div className="col-span-4">
+                      <div className="col-span-3">
                         <input
                           type="text"
                           value={row.label}
@@ -1170,27 +1237,26 @@ export default function AdminTransport() {
                               ),
                             }));
                           }}
-                          placeholder="Coach No. (S1)"
-                          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-bold uppercase"
+                          placeholder="Coach (B2)"
+                          className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-bold uppercase"
                         />
                       </div>
-                      <div className="col-span-3">
+                      <div className="col-span-4">
                         <input
-                          type="number"
-                          min={1}
-                          max={200}
-                          value={row.seatCount}
+                          type="text"
+                          value={row.seatSpec ?? ""}
                           onChange={(e) => {
                             const val = e.target.value;
                             setUnitForm((f) => ({
                               ...f,
                               coaches: f.coaches.map((item, i) =>
-                                i === idx ? { ...item, seatCount: val } : item
+                                i === idx ? { ...item, seatSpec: val } : item
                               ),
                             }));
                           }}
-                          placeholder="Seats"
-                          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold"
+                          placeholder="17-22, 25-30"
+                          title="Booked seat numbers/ranges (leave blank to use default seat count)"
+                          className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-semibold"
                         />
                       </div>
                       <div className="col-span-2">
@@ -1206,7 +1272,7 @@ export default function AdminTransport() {
                               ),
                             }));
                           }}
-                          placeholder="SL"
+                          placeholder="3A"
                           className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-semibold uppercase"
                         />
                       </div>

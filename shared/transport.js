@@ -47,3 +47,59 @@ export function formatSeatLabel(seatNumber, berth) {
   if (!numStr) return '';
   return berth ? `${numStr} (${berth})` : numStr;
 }
+
+/**
+ * Parses a comma-separated list of seat numbers and ranges (e.g. "17-22, 25-30, 32")
+ * into a sorted, deduplicated array of integers (1..200).
+ * Returns { valid: true, seats: number[] } or { valid: false, error: string }.
+ */
+export function parseSeatNumbersSpec(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) {
+    return { valid: false, error: 'Enter at least one seat number or range (e.g. 17-22, 25-30).' };
+  }
+
+  const parts = text.split(/[\s,]+/).filter(Boolean);
+  const seatSet = new Set();
+
+  for (const part of parts) {
+    const rangeMatch = /^(\d+)-(\d+)$/.exec(part);
+    if (rangeMatch) {
+      const start = Number(rangeMatch[1]);
+      const end = Number(rangeMatch[2]);
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end > 200 || start > end) {
+        return {
+          valid: false,
+          error: `Invalid seat range "${part}". Seats must be between 1 and 200.`,
+        };
+      }
+      for (let n = start; n <= end; n++) {
+        seatSet.add(n);
+      }
+      continue;
+    }
+
+    if (/^\d+$/.test(part)) {
+      const n = Number(part);
+      if (!Number.isInteger(n) || n < 1 || n > 200) {
+        return {
+          valid: false,
+          error: `Invalid seat number "${part}". Seats must be between 1 and 200.`,
+        };
+      }
+      seatSet.add(n);
+      continue;
+    }
+
+    return {
+      valid: false,
+      error: `Invalid seat token "${part}". Use numbers or ranges like 17-22, 25-30.`,
+    };
+  }
+
+  const seats = Array.from(seatSet).sort((a, b) => a - b);
+  if (seats.length === 0 || seats.length > 200) {
+    return { valid: false, error: 'Coach must have between 1 and 200 seats.' };
+  }
+  return { valid: true, seats };
+}

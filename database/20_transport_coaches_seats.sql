@@ -95,14 +95,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_assignments_unique_seat_id
 CREATE INDEX IF NOT EXISTS idx_trip_assignments_coach_id
   ON public.trip_assignments (coach_id);
 
--- 5. RPC: Create a coach and generate 1..N seats atomically
+-- 5. RPC: Create a coach and generate either 1..N seats OR explicit seat numbers atomically
 CREATE OR REPLACE FUNCTION public.create_coach_with_seats(
-  p_unit_id     UUID,
-  p_label       TEXT,
-  p_coach_class TEXT DEFAULT NULL,
-  p_seat_count  INT DEFAULT 72,
-  p_use_berths  BOOLEAN DEFAULT FALSE,
-  p_sort_order  INT DEFAULT NULL
+  p_unit_id      UUID,
+  p_label        TEXT,
+  p_coach_class  TEXT DEFAULT NULL,
+  p_seat_count   INT DEFAULT 72,
+  p_use_berths   BOOLEAN DEFAULT FALSE,
+  p_sort_order   INT DEFAULT NULL,
+  p_seat_numbers INT[] DEFAULT NULL
 )
 RETURNS public.transport_coaches
 LANGUAGE plpgsql
@@ -113,6 +114,8 @@ DECLARE
   v_clean_label TEXT;
   v_clean_class TEXT;
   v_sort_order  INT;
+  v_seat_nums   INT[];
+  v_final_count INT;
   v_coach       public.transport_coaches;
   v_berths      TEXT[] := ARRAY['LB', 'MB', 'UB', 'LB', 'MB', 'UB', 'SL', 'SU'];
 BEGIN
@@ -121,12 +124,28 @@ BEGIN
     RAISE EXCEPTION 'Coach number must be alphanumeric (1-20 characters, e.g. S1, B2, A1).';
   END IF;
 
-  IF p_seat_count IS NULL OR p_seat_count < 1 OR p_seat_count > 200 THEN
-    RAISE EXCEPTION 'Seat count must be between 1 and 200.';
-  END IF;
-
   IF NOT EXISTS (SELECT 1 FROM public.transport_units WHERE id = p_unit_id) THEN
     RAISE EXCEPTION 'Transport unit not found.';
+  END IF;
+
+  IF p_seat_numbers IS NOT NULL AND coalesce(array_length(p_seat_numbers, 1), 0) > 0 THEN
+    SELECT array_agg(DISTINCT n ORDER BY n)
+      INTO v_seat_nums
+      FROM unnest(p_seat_numbers) AS t(n)
+     WHERE n BETWEEN 1 AND 200;
+
+    v_final_count := coalesce(array_length(v_seat_nums, 1), 0);
+    IF v_final_count < 1 OR v_final_count > 200 THEN
+      RAISE EXCEPTION 'Explicit seat numbers must contain 1 to 200 valid seats (1..200).';
+    END IF;
+  ELSE
+    IF p_seat_count IS NULL OR p_seat_count < 1 OR p_seat_count > 200 THEN
+      RAISE EXCEPTION 'Seat count must be between 1 and 200.';
+    END IF;
+    SELECT array_agg(gs.n ORDER BY gs.n)
+      INTO v_seat_nums
+      FROM generate_series(1, p_seat_count) AS gs(n);
+    v_final_count := p_seat_count;
   END IF;
 
   v_clean_class := NULLIF(upper(trim(coalesce(p_coach_class, ''))), '');
@@ -141,15 +160,15 @@ BEGIN
   END IF;
 
   INSERT INTO public.transport_coaches (unit_id, label, coach_class, seat_count, sort_order)
-  VALUES (p_unit_id, v_clean_label, v_clean_class, p_seat_count, v_sort_order)
+  VALUES (p_unit_id, v_clean_label, v_clean_class, v_final_count, v_sort_order)
   RETURNING * INTO v_coach;
 
   INSERT INTO public.transport_seats (coach_id, seat_number, berth)
   SELECT
     v_coach.id,
-    gs.n,
-    CASE WHEN coalesce(p_use_berths, false) THEN v_berths[((gs.n - 1) % 8) + 1] ELSE NULL END
-  FROM generate_series(1, p_seat_count) AS gs(n);
+    n,
+    CASE WHEN coalesce(p_use_berths, false) THEN v_berths[((n - 1) % 8) + 1] ELSE NULL END
+  FROM unnest(v_seat_nums) AS t(n);
 
   RETURN v_coach;
 END;

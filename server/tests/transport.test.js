@@ -256,4 +256,43 @@ describe('Transport Allocation API', () => {
       assert.equal(coordWrite.status, 403);
     });
   });
+
+  it('creates only explicit booked seats (e.g. 12622 Tamilnadu SF Exp) and auto-assigns from those only', async () => {
+    await withServer(app, async (base) => {
+      const res = await api(base, '/api/transport/units', {
+        method: 'POST',
+        body: {
+          mode: 'train',
+          name: 'TAMILNADU SF EXP',
+          number: '12622',
+          departurePoint: 'NEW DELHI (NDLS)',
+          departureTime: '21:05 11-Dec-2026',
+          coaches: [
+            { label: 'B2', coachClass: '3A', seatNumbers: '17-22, 25-30', useBerths: true },
+            { label: 'B4', coachClass: '3A', seatNumbers: '28-30, 32, 56, 58-62, 64-70, 72', useBerths: true },
+            { label: 'B5', coachClass: '3A', seatNumbers: '34-38, 40, 42-46, 48-56, 65-70', useBerths: true },
+          ],
+        },
+      });
+      assert.equal(res.status, 201);
+      assert.equal(res.json.data.coaches[0].seat_count, 12);
+      assert.equal(res.json.data.coaches[1].seat_count, 18);
+      assert.equal(res.json.data.coaches[2].seat_count, 26);
+
+      const unitId = res.json.data.id;
+      const grid = await api(base, `/api/transport/units/${unitId}/coaches`);
+      const b2Seats = grid.json.data.coaches[0].seats.map((s) => s.seat_number);
+      assert.deepEqual(b2Seats, [17, 18, 19, 20, 21, 22, 25, 26, 27, 28, 29, 30]);
+
+      const autoRes = await api(base, '/api/transport/assign', {
+        method: 'POST',
+        body: { autoAssign: true, unitId, userIds: [STU_1, STU_2] },
+      });
+      assert.equal(autoRes.status, 200);
+      assert.equal(autoRes.json.data[0].coach_number, 'B2');
+      assert.equal(autoRes.json.data[0].seat_no, '17 (LB)');
+      assert.equal(autoRes.json.data[1].coach_number, 'B2');
+      assert.equal(autoRes.json.data[1].seat_no, '18 (MB)');
+    });
+  });
 });

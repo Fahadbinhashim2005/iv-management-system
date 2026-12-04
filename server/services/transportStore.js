@@ -5,6 +5,7 @@ import {
   getBerthForSeat,
   isValidCoachLabel,
   normalizeCoachLabel,
+  parseSeatNumbersSpec,
 } from '../../shared/transport.js';
 
 export function isMissingTransportSchemaError(err) {
@@ -237,6 +238,7 @@ export function createSupabaseTransportStore(sb) {
               label: c.label,
               coachClass: c.coachClass || null,
               seatCount: Number(c.seatCount),
+              seatNumbers: c.seatNumbers || null,
               useBerths: Boolean(c.useBerths),
               sortOrder: i + 1,
             });
@@ -421,12 +423,30 @@ export function createSupabaseTransportStore(sb) {
       };
     },
 
-    async createCoach(unitId, { label, coachClass = null, seatCount, useBerths = false, sortOrder = null }) {
+    async createCoach(
+      unitId,
+      { label, coachClass = null, seatCount, seatNumbers = null, useBerths = false, sortOrder = null }
+    ) {
       const cleanLabel = normalizeCoachLabel(label);
       if (!isValidCoachLabel(cleanLabel)) {
         throw makeError(400, 'Coach number must be alphanumeric (e.g. S1, B2, A1).');
       }
-      const count = Number(seatCount);
+
+      let explicitSeats = null;
+      if (Array.isArray(seatNumbers) && seatNumbers.length > 0) {
+        explicitSeats = Array.from(
+          new Set(seatNumbers.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 200))
+        ).sort((a, b) => a - b);
+        if (explicitSeats.length === 0 || explicitSeats.length > 200) {
+          throw makeError(400, 'Explicit seat numbers must contain 1 to 200 valid seats.');
+        }
+      } else if (typeof seatNumbers === 'string' && seatNumbers.trim()) {
+        const parsed = parseSeatNumbersSpec(seatNumbers);
+        if (!parsed.valid) throw makeError(400, parsed.error);
+        explicitSeats = parsed.seats;
+      }
+
+      const count = explicitSeats ? explicitSeats.length : Number(seatCount);
       if (!Number.isInteger(count) || count < 1 || count > 200) {
         throw makeError(400, 'Seat count must be an integer between 1 and 200.');
       }
@@ -438,6 +458,7 @@ export function createSupabaseTransportStore(sb) {
         p_seat_count: count,
         p_use_berths: Boolean(useBerths),
         p_sort_order: sortOrder,
+        ...(explicitSeats ? { p_seat_numbers: explicitSeats } : {}),
       });
 
       if (error) {
@@ -899,6 +920,7 @@ export function createMemoryTransportStore(initialProfiles = []) {
                 label: c.label,
                 coachClass: c.coachClass || null,
                 seatCount: Number(c.seatCount),
+                seatNumbers: c.seatNumbers || null,
                 useBerths: Boolean(c.useBerths),
                 sortOrder: i + 1,
               })
@@ -1003,16 +1025,38 @@ export function createMemoryTransportStore(initialProfiles = []) {
       };
     },
 
-    async createCoach(unitId, { label, coachClass = null, seatCount, useBerths = false, sortOrder = null }) {
+    async createCoach(
+      unitId,
+      { label, coachClass = null, seatCount, seatNumbers = null, useBerths = false, sortOrder = null }
+    ) {
       if (!units.has(unitId)) throw makeError(404, 'Transport unit not found.');
       const cleanLabel = normalizeCoachLabel(label);
       if (!isValidCoachLabel(cleanLabel)) {
         throw makeError(400, 'Coach number must be alphanumeric (e.g. S1, B2, A1).');
       }
-      const count = Number(seatCount);
+
+      let seatNumsToCreate = null;
+      if (Array.isArray(seatNumbers) && seatNumbers.length > 0) {
+        seatNumsToCreate = Array.from(
+          new Set(seatNumbers.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 200))
+        ).sort((a, b) => a - b);
+        if (seatNumsToCreate.length === 0 || seatNumsToCreate.length > 200) {
+          throw makeError(400, 'Explicit seat numbers must contain 1 to 200 valid seats.');
+        }
+      } else if (typeof seatNumbers === 'string' && seatNumbers.trim()) {
+        const parsed = parseSeatNumbersSpec(seatNumbers);
+        if (!parsed.valid) throw makeError(400, parsed.error);
+        seatNumsToCreate = parsed.seats;
+      }
+
+      const count = seatNumsToCreate ? seatNumsToCreate.length : Number(seatCount);
       if (!Number.isInteger(count) || count < 1 || count > 200) {
         throw makeError(400, 'Seat count must be an integer between 1 and 200.');
       }
+      if (!seatNumsToCreate) {
+        seatNumsToCreate = Array.from({ length: count }, (_, idx) => idx + 1);
+      }
+
       const existing = Array.from(coaches.values()).find(
         (c) => c.unit_id === unitId && c.label === cleanLabel
       );
@@ -1032,7 +1076,7 @@ export function createMemoryTransportStore(initialProfiles = []) {
         sort_order: sortOrder ?? maxSort + 1,
       };
       coaches.set(coachId, coach);
-      for (let n = 1; n <= count; n++) {
+      for (const n of seatNumsToCreate) {
         const sid = crypto.randomUUID();
         seats.set(sid, {
           id: sid,
