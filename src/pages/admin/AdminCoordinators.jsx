@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Search,
   Phone,
-  Mail,
+  AtSign,
   Plus,
   RotateCcw,
   Ban,
@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "../../services/api";
+import { validateUsername, getProfileUsername, USERNAME_RULES_SUMMARY } from "../../../shared/username";
 
 function generateRandomPassword(length = 12) {
   const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*";
@@ -57,7 +58,7 @@ export default function AdminCoordinators() {
   // Form State
   const [formData, setFormData] = useState({
     full_name: "",
-    email: "",
+    username: "",
     gender: "",
     coordinator_type: "faculty",
     department: "Computer Science & Engineering",
@@ -105,9 +106,10 @@ export default function AdminCoordinators() {
 
   // 1. One-click Approve Request
   const handleApproveRequest = async (req) => {
+    const uname = getProfileUsername(req);
     try {
-      await api.approveAccessRequest(req.id, req.email);
-      toast.success(`Approved coordinator ${req.full_name} (${req.email}). They can now log in!`);
+      await api.approveAccessRequest(req.id, uname);
+      toast.success(`Approved coordinator ${req.full_name} (@${uname}). They can now log in!`);
       loadAllData();
     } catch (err) {
       toast.error(err.message || "Failed to approve request.");
@@ -116,10 +118,11 @@ export default function AdminCoordinators() {
 
   // 2. Reject Request
   const handleRejectRequest = async (req) => {
-    if (!window.confirm(`Decline access request from ${req.full_name} (${req.email})?`)) return;
+    const uname = getProfileUsername(req);
+    if (!window.confirm(`Decline access request from ${req.full_name} (@${uname})?`)) return;
     try {
-      await api.rejectAccessRequest(req.id, req.email);
-      toast.success(`Declined request from ${req.email}.`);
+      await api.rejectAccessRequest(req.id, uname);
+      toast.success(`Declined request from @${uname}.`);
       loadAllData();
     } catch (err) {
       toast.error(err.message || "Failed to decline request.");
@@ -129,10 +132,17 @@ export default function AdminCoordinators() {
   // 3. Add Coordinator Manually
   const handleAddCoordinator = async (e) => {
     e.preventDefault();
+    const check = validateUsername(formData.username);
+    if (!check.valid) {
+      toast.error(check.error);
+      return;
+    }
+    const cleanUsername = check.normalized;
+
     try {
       setLoading(true);
       const res = await api.createAdminUser({
-        email: formData.email,
+        username: cleanUsername,
         password: formData.password,
         full_name: formData.full_name,
         role: "coordinator",
@@ -149,7 +159,7 @@ export default function AdminCoordinators() {
       if (res?.user) {
         setCredentialCard({
           full_name: formData.full_name,
-          email: formData.email,
+          username: cleanUsername,
           password: res.user.initial_password || formData.password,
           designation: formData.designation,
         });
@@ -157,7 +167,7 @@ export default function AdminCoordinators() {
         setShowAddModal(false);
         setFormData({
           full_name: "",
-          email: "",
+          username: "",
           gender: "",
           coordinator_type: "faculty",
           department: "Computer Science & Engineering",
@@ -239,7 +249,7 @@ export default function AdminCoordinators() {
   };
 
   const handleDeleteCoordinator = async (coord) => {
-    const label = coord.full_name || coord.name || coord.email;
+    const label = coord.full_name || coord.name || getProfileUsername(coord);
     if (!window.confirm(`Permanently remove coordinator "${label}"? This cannot be undone.`)) return;
     try {
       await api.deleteAdminUser(coord.id);
@@ -259,7 +269,7 @@ export default function AdminCoordinators() {
       const res = await api.resetUserPassword(coord.id, tempPw);
       setCredentialCard({
         full_name: coord.full_name,
-        email: coord.email,
+        username: getProfileUsername(coord),
         password: res.temporary_password || tempPw,
         designation: coord.coordinator_details?.designation || "Tour Coordinator",
       });
@@ -272,14 +282,16 @@ export default function AdminCoordinators() {
 
   const filteredRequests = pendingRequests.filter((r) => {
     const s = searchTerm.toLowerCase();
-    return (r.full_name || "").toLowerCase().includes(s) || (r.email || "").toLowerCase().includes(s);
+    const uname = getProfileUsername(r);
+    return (r.full_name || "").toLowerCase().includes(s) || uname.includes(s);
   });
 
   const filteredApproved = approvedCoordinators.filter((c) => {
     const s = searchTerm.toLowerCase();
     const name = c.full_name || c.name || "";
     const dept = c.coordinator_details?.department || c.department || "";
-    return name.toLowerCase().includes(s) || dept.toLowerCase().includes(s) || (c.email || "").toLowerCase().includes(s);
+    const uname = getProfileUsername(c);
+    return name.toLowerCase().includes(s) || dept.toLowerCase().includes(s) || uname.includes(s);
   });
 
   const facultyCount = approvedCoordinators.filter(
@@ -435,7 +447,7 @@ export default function AdminCoordinators() {
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
           type="text"
-          placeholder="Search by faculty name or email..."
+          placeholder="Search by faculty name or username..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-xs"
@@ -463,7 +475,7 @@ export default function AdminCoordinators() {
                   <div className="flex items-start justify-between">
                     <div>
                       <h4 className="font-black text-emerald-950 text-base">{req.full_name}</h4>
-                      <p className="text-xs text-gray-500 font-mono">{req.email}</p>
+                      <p className="text-xs text-gray-500 font-mono">@{getProfileUsername(req)}</p>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
                       <Clock size={11} />
@@ -575,9 +587,9 @@ export default function AdminCoordinators() {
                       <Phone size={13} className="shrink-0 text-emerald-700" />
                       {faculty.phone || "No phone added"}
                     </span>
-                    <span className="flex items-center gap-1.5 min-w-0 break-all">
-                      <Mail size={13} className="shrink-0 text-emerald-700" />
-                      {faculty.email}
+                    <span className="flex items-center gap-1 min-w-0 font-mono break-all">
+                      <AtSign size={13} className="shrink-0 text-emerald-700" />
+                      {getProfileUsername(faculty)}
                     </span>
                   </div>
 
@@ -664,8 +676,8 @@ export default function AdminCoordinators() {
                 <span className="font-bold text-gray-900 truncate">{credentialCard.full_name}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-500">Email:</span>
-                <span className="font-bold text-gray-900 select-all break-all text-right">{credentialCard.email}</span>
+                <span className="text-gray-500">Username:</span>
+                <span className="font-bold text-gray-900 select-all break-all text-right">{credentialCard.username}</span>
               </div>
               <div className="flex justify-between items-center gap-2 bg-amber-50 p-2 rounded-lg border border-amber-200">
                 <span className="text-amber-900 font-sans font-bold">Password:</span>
@@ -678,7 +690,7 @@ export default function AdminCoordinators() {
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(
-                    `IV Connect Faculty Credentials\nOfficer: ${credentialCard.full_name}\nEmail: ${credentialCard.email}\nPassword: ${credentialCard.password}`
+                    `IV Connect Faculty Credentials\nOfficer: ${credentialCard.full_name}\nUsername: ${credentialCard.username}\nPassword: ${credentialCard.password}`
                   );
                   toast.success("Copied to clipboard.");
                 }}
@@ -746,16 +758,19 @@ export default function AdminCoordinators() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
-                    Email *
+                    Username *
                   </label>
                   <input
-                    type="email"
+                    type="text"
                     required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="coordinator@college.edu"
+                    value={formData.username}
+                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                    placeholder="e.g. prof.anitha"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
                   />
+                  <p className="mt-1 text-[10px] text-gray-400">{USERNAME_RULES_SUMMARY}</p>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
@@ -886,7 +901,7 @@ export default function AdminCoordinators() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <h3 className="font-black text-xl text-emerald-950">Edit Coordinator</h3>
-                <p className="text-xs text-gray-500 font-mono">{editingCoord.email}</p>
+                <p className="text-xs text-gray-500 font-mono">@{getProfileUsername(editingCoord)}</p>
               </div>
               <button
                 type="button"

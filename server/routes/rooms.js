@@ -13,6 +13,7 @@ import {
   sendError,
   sendOk,
 } from '../services/roomAllocationStore.js';
+import { getProfileUsername } from '../../shared/username.js';
 
 const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/;
 const SLUG_REGEX = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -987,7 +988,7 @@ export function createRoomsRouter({
         'Role',
         'Gender',
         'Roll No',
-        'Email',
+        'Username',
         'Phone',
         'Assignment Mode',
         'Selected At',
@@ -1030,7 +1031,7 @@ export function createRoomsRouter({
               p.role || '',
               p.gender || '',
               p.roll_no || '',
-              p.email || '',
+              getProfileUsername(p),
               p.phone || '',
               occ.assigned_by ? 'Admin Assigned' : 'Self Selected',
               occ.created_at || '',

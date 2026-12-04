@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
+import { getProfileUsername } from '../../shared/username.js';
 
 dotenv.config();
 
@@ -91,6 +92,7 @@ export function issueServerToken(user) {
   }
   const payload = {
     id: user.id,
+    username: getProfileUsername(user),
     email: user.email,
     name: user.full_name || user.name || 'User',
     role: String(user.role || 'student').toLowerCase(),
@@ -141,6 +143,7 @@ export async function requireAuth(req, res, next) {
     if (serverPayload) {
       req.user = {
         id: serverPayload.id,
+        username: serverPayload.username || getProfileUsername(serverPayload),
         email: serverPayload.email,
         name: serverPayload.name,
         role: serverPayload.role,
@@ -168,12 +171,20 @@ export async function requireAuth(req, res, next) {
     const sb = getSupabaseForRequest(token);
     req.supabase = sb;
 
-    // Load user profile from database
-    const { data: profile, error: pErr } = await sb
+    // Load user profile from database (gracefully falls back if username column migration is pending)
+    let { data: profile, error: pErr } = await sb
       .from('profiles')
-      .select('id, email, full_name, role, is_active, approval_status, must_change_password')
+      .select('id, username, email, full_name, role, is_active, approval_status, must_change_password')
       .eq('id', data.user.id)
       .maybeSingle();
+
+    if (pErr && String(pErr.message || '').includes('username')) {
+      ({ data: profile, error: pErr } = await sb
+        .from('profiles')
+        .select('id, email, full_name, role, is_active, approval_status, must_change_password')
+        .eq('id', data.user.id)
+        .maybeSingle());
+    }
 
     if (pErr || !profile) {
       const metaRole = data.user.app_metadata?.role;
@@ -182,6 +193,7 @@ export async function requireAuth(req, res, next) {
       }
       req.user = {
         id: data.user.id,
+        username: getProfileUsername(data.user),
         email: data.user.email,
         name: data.user.user_metadata?.full_name || 'User',
         role: String(metaRole).toLowerCase(),
@@ -206,6 +218,7 @@ export async function requireAuth(req, res, next) {
 
     req.user = {
       id: profile.id,
+      username: getProfileUsername(profile) || getProfileUsername(data.user),
       email: profile.email,
       name: profile.full_name,
       role: String(profile.role).toLowerCase(),

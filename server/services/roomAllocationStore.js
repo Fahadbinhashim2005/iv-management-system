@@ -4,6 +4,7 @@ import {
   sendOk,
   sendError,
 } from './attendanceService.js';
+import { getProfileUsername, normalizeUsername } from '../../shared/username.js';
 
 export { UUID_REGEX, escapeCsvCell, sendOk, sendError };
 
@@ -162,6 +163,14 @@ export function createSupabaseRoomStore(getClient) {
         return req.user.id;
       }
       const sb = getClient(req);
+      if (req.user?.username) {
+        const { data, error } = await sb
+          .from('profiles')
+          .select('id')
+          .eq('username', normalizeUsername(req.user.username))
+          .maybeSingle();
+        if (!error && data?.id) return data.id;
+      }
       if (req.user?.email) {
         const { data } = await sb
           .from('profiles')
@@ -192,6 +201,7 @@ export function createSupabaseRoomStore(getClient) {
       if (!data) return null;
       return {
         ...data,
+        username: getProfileUsername(data),
         role: String(data.role || 'student').toLowerCase(),
         gender: data.gender ? String(data.gender).toLowerCase() : null,
       };
@@ -463,7 +473,7 @@ export function createSupabaseRoomStore(getClient) {
         roomId: row.room_id,
         stayId: row.stay_id,
         fullName: row.profiles?.full_name || 'User',
-        email: row.profiles?.email || '',
+        username: getProfileUsername(row.profiles),
         role: String(row.profiles?.role || 'student').toLowerCase(),
         gender: row.profiles?.gender || null,
         phone: row.profiles?.phone || null,
@@ -694,7 +704,7 @@ export function createSupabaseRoomStore(getClient) {
         .filter((p) => !allocatedSet.has(p.id))
         .map((p) => ({
           id: p.id,
-          email: p.email,
+          username: getProfileUsername(p),
           fullName: p.full_name,
           role: String(p.role || 'student').toLowerCase(),
           gender: p.gender ? String(p.gender).toLowerCase() : null,
@@ -718,7 +728,7 @@ export function createSupabaseRoomStore(getClient) {
       if (q && q.trim()) {
         const needle = q.trim().toLowerCase();
         unallocated = unallocated.filter((u) =>
-          `${u.fullName} ${u.email} ${u.rollNo || ''} ${u.department || ''}`
+          `${u.fullName} ${u.username || ''} ${u.rollNo || ''} ${u.department || ''}`
             .toLowerCase()
             .includes(needle)
         );
@@ -876,6 +886,7 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
       if (req.user?.id) {
         return {
           id: req.user.id,
+          username: req.user.username || getProfileUsername(req.user),
           email: req.user.email || '',
           full_name: req.user.name || 'User',
           role: String(req.user.role || 'student').toLowerCase(),
@@ -999,7 +1010,7 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
             roomId: o.room_id,
             stayId: o.stay_id,
             fullName: p.full_name || 'User',
-            email: p.email || '',
+            username: getProfileUsername(p),
             role: p.role || 'student',
             gender: p.gender || null,
             phone: p.phone || null,
@@ -1354,7 +1365,7 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
         .filter((p) => !allocated.has(p.id))
         .map((p) => ({
           id: p.id,
-          email: p.email,
+          username: getProfileUsername(p),
           fullName: p.full_name,
           role: p.role,
           gender: p.gender || null,
@@ -1364,7 +1375,7 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
         }));
       if (role) list = list.filter((u) => u.role === role.toLowerCase());
       if (gender) list = list.filter((u) => (gender === 'unset' ? !u.gender : u.gender === gender.toLowerCase()));
-      if (q) list = list.filter((u) => `${u.fullName} ${u.email}`.toLowerCase().includes(q.toLowerCase()));
+      if (q) list = list.filter((u) => `${u.fullName} ${u.username || ''}`.toLowerCase().includes(q.toLowerCase()));
       return {
         totalEligible: all.length,
         allocatedCount: allocated.size,

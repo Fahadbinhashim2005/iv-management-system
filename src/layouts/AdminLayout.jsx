@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import AdminBottomNav from "../components/navigation/AdminBottomNav";
 import MobileSlideDrawer from "../components/navigation/MobileSlideDrawer";
+import { getProfileUsername } from "../../shared/username";
 import EmergencyHelpModal from "../components/common/EmergencyHelpModal";
 import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
 import Avatar from "../components/Avatar";
@@ -75,7 +76,8 @@ export default function AdminLayout() {
 
   const adminName =
     profile?.full_name || user?.user_metadata?.full_name || "Chief Administrator";
-  const adminSub = profile?.email || "Tour Dean & Chief Admin";
+  const adminUsername = getProfileUsername(profile) || getProfileUsername(user);
+  const adminSub = adminUsername ? `@${adminUsername}` : "Tour Dean & Chief Admin";
 
   useEffect(() => {
     let cancelled = false;
@@ -386,7 +388,7 @@ export default function AdminLayout() {
                   Not Connected to Live Supabase Database
                 </p>
                 <p className="mt-0.5 text-red-800">
-                  You are currently using an offline/cached session ({profile?.email || "fallback"}). Sign out and sign in with your real Supabase Admin account to load and edit students, coordinators, and itineraries.
+                  You are currently using an offline/cached session ({adminUsername ? `@${adminUsername}` : "fallback"}). Sign out and sign in with your real Supabase Admin account to load and edit students, coordinators, and itineraries.
                 </p>
               </div>
               <button

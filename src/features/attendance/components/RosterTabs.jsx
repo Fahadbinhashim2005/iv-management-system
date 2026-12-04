@@ -37,7 +37,7 @@ export default function RosterTabs({
       (list || []).filter((s) => {
         if (deptFilter && s.department !== deptFilter) return false;
         if (!debouncedQuery) return true;
-        const hay = `${s.name || ''} ${s.rollNumber || ''} ${s.email || ''}`.toLowerCase();
+        const hay = `${s.name || ''} ${s.rollNumber || ''} ${s.username || ''}`.toLowerCase();
         return hay.includes(debouncedQuery);
       }),
     [debouncedQuery, deptFilter]

@@ -5,6 +5,13 @@ import {
   supabasePublic,
   isSupabaseConfiguredOnServer,
 } from '../middleware/auth.js';
+import {
+  validateUsername,
+  normalizeUsername,
+  toInternalAuthEmail,
+  formatDisplayNameFromUsername,
+  getProfileUsername,
+} from '../../shared/username.js';
 
 const router = Router();
 
@@ -67,10 +74,11 @@ router.get('/requests', async (req, res) => {
       return res.status(503).json({ error: 'Database client unavailable for pending requests.' });
     }
 
-    const runReq = (includeCoordType) => {
+    const runReq = (includeCoordType, includeUsername) => {
+      const userCol = includeUsername ? 'username, ' : '';
       const cols = includeCoordType
-        ? 'id, email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, is_active, approval_status, created_at'
-        : 'id, email, full_name, role, gender, phone, roll_no, department, batch, is_active, approval_status, created_at';
+        ? `id, ${userCol}email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, is_active, approval_status, created_at`
+        : `id, ${userCol}email, full_name, role, gender, phone, roll_no, department, batch, is_active, approval_status, created_at`;
       let q = sb
         .from('profiles')
         .select(cols)
@@ -80,9 +88,16 @@ router.get('/requests', async (req, res) => {
       return q;
     };
 
-    let { data: requests, error } = await runReq(true);
+    let includeCoordType = true;
+    let includeUsername = true;
+    let { data: requests, error } = await runReq(includeCoordType, includeUsername);
     if (error && String(error.message || '').includes('coordinator_type')) {
-      ({ data: requests, error } = await runReq(false));
+      includeCoordType = false;
+      ({ data: requests, error } = await runReq(includeCoordType, includeUsername));
+    }
+    if (error && String(error.message || '').includes('username')) {
+      includeUsername = false;
+      ({ data: requests, error } = await runReq(includeCoordType, includeUsername));
     }
 
     if (error) {
@@ -90,7 +105,12 @@ router.get('/requests', async (req, res) => {
       return res.status(500).json({ error: error.message });
     }
 
-    res.json({ success: true, count: (requests || []).length, requests: requests || [] });
+    const normalizedRequests = (requests || []).map((r) => ({
+      ...r,
+      username: getProfileUsername(r),
+    }));
+
+    res.json({ success: true, count: normalizedRequests.length, requests: normalizedRequests });
   } catch (err) {
     console.error('[GET /api/admin/users/requests Error]:', err);
     res.status(500).json({ error: 'Failed to retrieve pending requests.' });
@@ -104,7 +124,7 @@ router.get('/requests', async (req, res) => {
 router.post('/requests/:id/approve', async (req, res) => {
   try {
     const { id } = req.params;
-    const { email } = req.body || {};
+    const { username, email } = req.body || {};
     const sb = req.supabase || supabaseAdmin;
 
     if (!isSupabaseConfiguredOnServer || !sb) {
@@ -122,6 +142,8 @@ router.post('/requests/:id/approve', async (req, res) => {
 
     if (id && id.includes('-')) {
       updateQuery = updateQuery.eq('id', id);
+    } else if (username) {
+      updateQuery = updateQuery.eq('username', normalizeUsername(username));
     } else if (email) {
       updateQuery = updateQuery.eq('email', email.trim().toLowerCase());
     } else {
@@ -152,14 +174,14 @@ router.post('/requests/:id/approve', async (req, res) => {
     }
 
     await logAdminAction(sb, req.user?.id, 'APPROVE_USER_REQUEST', 'user', updatedProfile.id, {
-      email: updatedProfile.email,
+      username: getProfileUsername(updatedProfile),
       role: updatedProfile.role,
     });
 
     res.json({
       success: true,
       message: 'Account approved successfully.',
-      user: updatedProfile,
+      user: { ...updatedProfile, username: getProfileUsername(updatedProfile) },
     });
   } catch (err) {
     console.error('[Approve User Error]:', err);
@@ -174,7 +196,7 @@ router.post('/requests/:id/approve', async (req, res) => {
 router.post('/requests/:id/reject', async (req, res) => {
   try {
     const { id } = req.params;
-    const { email } = req.body || {};
+    const { username, email } = req.body || {};
     const sb = req.supabase || supabaseAdmin;
 
     if (!isSupabaseConfiguredOnServer || !sb) {
@@ -192,6 +214,8 @@ router.post('/requests/:id/reject', async (req, res) => {
 
     if (id && id.includes('-')) {
       rejectQuery = rejectQuery.eq('id', id);
+    } else if (username) {
+      rejectQuery = rejectQuery.eq('username', normalizeUsername(username));
     } else if (email) {
       rejectQuery = rejectQuery.eq('email', email.trim().toLowerCase());
     } else {
@@ -207,14 +231,14 @@ router.post('/requests/:id/reject', async (req, res) => {
     }
 
     await logAdminAction(sb, req.user?.id, 'REJECT_USER_REQUEST', 'user', updatedProfile.id, {
-      email: updatedProfile.email,
+      username: getProfileUsername(updatedProfile),
       role: updatedProfile.role,
     });
 
     res.json({
       success: true,
       message: 'Access request declined.',
-      user: updatedProfile,
+      user: { ...updatedProfile, username: getProfileUsername(updatedProfile) },
     });
   } catch (err) {
     console.error('[Reject User Error]:', err);
@@ -246,10 +270,11 @@ router.get('/', async (req, res) => {
       return res.status(503).json({ error: 'Database client unavailable.' });
     }
 
-    const runUsers = (includeCoordType) => {
+    const runUsers = (includeCoordType, includeUsername) => {
+      const userCol = includeUsername ? 'username, ' : '';
       const cols = includeCoordType
-        ? 'id, email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at'
-        : 'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at';
+        ? `id, ${userCol}email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at`
+        : `id, ${userCol}email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at`;
       let q = sb.from('profiles').select(cols).order('created_at', { ascending: false });
       if (role && ['student', 'coordinator', 'admin'].includes(role.toLowerCase())) {
         q = q.eq('role', role.toLowerCase());
@@ -260,15 +285,27 @@ router.get('/', async (req, res) => {
       return q;
     };
 
-    let { data, error } = await runUsers(true);
+    let includeCoordType = true;
+    let includeUsername = true;
+    let { data, error } = await runUsers(includeCoordType, includeUsername);
     if (error && String(error.message || '').includes('coordinator_type')) {
-      ({ data, error } = await runUsers(false));
+      includeCoordType = false;
+      ({ data, error } = await runUsers(includeCoordType, includeUsername));
+    }
+    if (error && String(error.message || '').includes('username')) {
+      includeUsername = false;
+      ({ data, error } = await runUsers(includeCoordType, includeUsername));
     }
     if (error) {
       return res.status(500).json({ error: error.message });
     }
 
-    res.json({ success: true, count: (data || []).length, users: data || [] });
+    const normalizedUsers = (data || []).map((u) => ({
+      ...u,
+      username: getProfileUsername(u),
+    }));
+
+    res.json({ success: true, count: normalizedUsers.length, users: normalizedUsers });
   } catch (err) {
     res.status(500).json({ error: err.message || 'Failed to retrieve users.' });
   }
@@ -278,8 +315,13 @@ router.get('/', async (req, res) => {
  * Helper to create one approved user cleanly in Supabase (without hijacking any active session)
  */
 async function provisionSupabaseUser(sb, payload) {
-  const email = payload.email.trim().toLowerCase();
-  const fullName = (payload.full_name || payload.name || email.split('@')[0]).trim();
+  const check = validateUsername(payload.username);
+  if (!check.valid) {
+    throw new Error(check.error);
+  }
+  const username = check.normalized;
+  const email = toInternalAuthEmail(username);
+  const fullName = (payload.full_name || payload.name || formatDisplayNameFromUsername(username)).trim();
   const normalizedRole = (payload.role || 'student').toLowerCase();
   const userPassword = payload.password && payload.password.length >= 6 ? payload.password : generateSecurePassword(12);
   const details = payload.details || {};
@@ -300,7 +342,7 @@ async function provisionSupabaseUser(sb, payload) {
       password: userPassword,
       email_confirm: true,
       app_metadata: { role: normalizedRole },
-      user_metadata: { full_name: fullName, role: normalizedRole },
+      user_metadata: { username, full_name: fullName, role: normalizedRole },
     });
     if (authErr) throw new Error(authErr.message);
     userId = authData.user.id;
@@ -309,7 +351,7 @@ async function provisionSupabaseUser(sb, payload) {
       email,
       password: userPassword,
       options: {
-        data: { full_name: fullName, role: normalizedRole },
+        data: { username, full_name: fullName, role: normalizedRole },
       },
     });
     if (signUpErr) throw new Error(signUpErr.message);
@@ -319,32 +361,47 @@ async function provisionSupabaseUser(sb, payload) {
     throw new Error('Supabase auth client not configured.');
   }
 
-  const { data: savedProfile, error: profErr } = await sb
+  const profileRow = {
+    id: userId,
+    username,
+    email,
+    full_name: fullName,
+    role: normalizedRole,
+    coordinator_type: coordinatorType,
+    gender,
+    phone: payload.phone || null,
+    roll_no: rollNo,
+    department,
+    batch,
+    approval_status: 'approved',
+    is_active: true,
+    must_change_password: false,
+  };
+
+  let { data: savedProfile, error: profErr } = await sb
     .from('profiles')
-    .upsert({
-      id: userId,
-      email,
-      full_name: fullName,
-      role: normalizedRole,
-      coordinator_type: coordinatorType,
-      gender,
-      phone: payload.phone || null,
-      roll_no: rollNo,
-      department,
-      batch,
-      approval_status: 'approved',
-      is_active: true,
-      must_change_password: false,
-    })
+    .upsert(profileRow)
     .select()
     .maybeSingle();
+
+  if (profErr && String(profErr.message || '').includes('coordinator_type')) {
+    const rest = { ...profileRow };
+    delete rest.coordinator_type;
+    ({ data: savedProfile, error: profErr } = await sb.from('profiles').upsert(rest).select().maybeSingle());
+  }
+  if (profErr && String(profErr.message || '').includes('username')) {
+    const rest = { ...profileRow };
+    delete rest.username;
+    ({ data: savedProfile, error: profErr } = await sb.from('profiles').upsert(rest).select().maybeSingle());
+  }
 
   if (profErr) {
     throw new Error(`Created auth user, but profile update failed: ${profErr.message}`);
   }
 
   return {
-    ...(savedProfile || { id: userId, email, full_name: fullName, role: normalizedRole }),
+    ...(savedProfile || { id: userId, username, email, full_name: fullName, role: normalizedRole }),
+    username: getProfileUsername(savedProfile) || username,
     initial_password: userPassword,
   };
 }
@@ -355,7 +412,7 @@ async function provisionSupabaseUser(sb, payload) {
  */
 router.post('/', async (req, res) => {
   try {
-    const { email, password, full_name, role, coordinator_type, phone, gender, details } = req.body;
+    const { username, password, full_name, role, coordinator_type, phone, gender, details } = req.body;
     const normalizedRole = (role || 'student').toLowerCase();
     const normalizedGender = normalizeGender(gender ?? details?.gender) ?? null;
     const normalizedCoordType =
@@ -369,7 +426,7 @@ router.post('/', async (req, res) => {
       return res.status(503).json({ error: 'Database client unavailable.' });
     }
     const created = await provisionSupabaseUser(sb, {
-      email,
+      username,
       password: userPassword,
       full_name,
       role: normalizedRole,
@@ -417,7 +474,7 @@ router.post('/bulk', async (req, res) => {
           temporary_password: pw,
         });
       } catch (rowErr) {
-        errors.push({ email: row.email, error: rowErr.message });
+        errors.push({ username: row.username || '', error: rowErr.message });
       }
     }
 

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient";
 import { useAuth } from "../context/AuthContext";
+import { getProfileUsername, formatDisplayNameFromUsername } from "../../shared/username";
 import {
   validateProfileForm,
   validateField,
@@ -103,10 +104,15 @@ export function useProfile() {
         if (localSaved) {
           loadedProfile = JSON.parse(localSaved);
         } else {
+          const fallbackUsername = getProfileUsername(authProfile) || getProfileUsername(user);
           loadedProfile = {
             id: user.id,
+            username: fallbackUsername,
             email: user.email,
-            full_name: authProfile?.full_name || user.user_metadata?.full_name || user.email?.split("@")[0] || "",
+            full_name:
+              authProfile?.full_name ||
+              user.user_metadata?.full_name ||
+              formatDisplayNameFromUsername(fallbackUsername),
             role: "student",
             department: "Computer Science & Engineering",
             semester: 7,
@@ -131,7 +137,10 @@ export function useProfile() {
       // (UI renders honest "Not assigned yet" state)
 
       // Hydrate state
-      setProfile(loadedProfile);
+      setProfile({
+        ...loadedProfile,
+        username: getProfileUsername(loadedProfile) || getProfileUsername(authProfile) || getProfileUsername(user),
+      });
       setTripAssignment(loadedAssignment);
 
       const storedCoordType = user?.id

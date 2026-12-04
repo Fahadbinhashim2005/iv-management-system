@@ -97,7 +97,7 @@ export default function UnallocatedPanel({
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search name, email, roll no..."
+            placeholder="Search name, username, roll no..."
             className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-xs"
           />
         </div>
@@ -161,9 +161,9 @@ export default function UnallocatedPanel({
                       {u.gender || 'Gender unset'}
                     </span>
                   </div>
-                  <p className="text-[11px] text-gray-500 truncate">
+                  <p className="text-[11px] text-gray-500 truncate font-mono">
                     {u.rollNo ? `${u.rollNo} • ` : ''}
-                    {u.email}
+                    @{u.username || ''}
                   </p>
                 </div>
 

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole, supabaseAdmin } from '../middleware/auth.js';
+import { getProfileUsername } from '../../shared/username.js';
 
 const router = Router();
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,18 +95,21 @@ router.get('/overview', async (req, res) => {
         const status = String(p.approval_status || 'approved').toLowerCase();
         return status === 'approved' && p.is_active !== false;
       })
-      .map((p) => ({
-        id: p.id,
-        full_name: p.full_name || p.name || p.email || 'Participant',
-        email: p.email || '',
-        role: String(p.role || 'student').toLowerCase(),
-        roll_no: p.roll_no || '',
-        department: p.department || '',
-        batch: p.batch || '',
-        phone: p.phone || '',
-        gender: p.gender || '',
-        assignment: assignMap.get(p.id) || null,
-      }));
+      .map((p) => {
+        const username = getProfileUsername(p);
+        return {
+          id: p.id,
+          username,
+          full_name: p.full_name || p.name || username || 'Participant',
+          role: String(p.role || 'student').toLowerCase(),
+          roll_no: p.roll_no || '',
+          department: p.department || '',
+          batch: p.batch || '',
+          phone: p.phone || '',
+          gender: p.gender || '',
+          assignment: assignMap.get(p.id) || null,
+        };
+      });
 
     return res.json({
       ok: true,

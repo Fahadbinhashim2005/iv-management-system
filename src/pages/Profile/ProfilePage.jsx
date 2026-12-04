@@ -129,7 +129,7 @@ export default function ProfilePage() {
 
   return (
     <div className="space-y-4 sm:space-y-5 max-w-4xl mx-auto pb-24">
-      {/* 1. Header Card (Avatar, Name, Roll No, Locked Email, Completeness) */}
+      {/* 1. Header Card (Avatar, Name, Roll No, Locked Username, Completeness) */}
       <ProfileHeader
         profile={profile}
         formData={formData}

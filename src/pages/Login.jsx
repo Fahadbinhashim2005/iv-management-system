@@ -1,8 +1,9 @@
-import { Mail, LockKeyhole, GraduationCap, ShieldCheck, Crown, Eye, EyeOff, AlertCircle, CheckCircle2, Clock } from "lucide-react";
+import { AtSign, LockKeyhole, GraduationCap, ShieldCheck, Crown, Eye, EyeOff, AlertCircle, CheckCircle2, Clock } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
+import { validateUsername, USERNAME_RULES_SUMMARY } from "../../shared/username";
 
 function Login() {
     const navigate = useNavigate();
@@ -13,8 +14,8 @@ function Login() {
         () => localStorage.getItem("iv_saved_role") || "Student"
     );
     const [showPassword, setShowPassword] = useState(false);
-    const [email, setEmail] = useState(
-        () => localStorage.getItem("iv_saved_email") || ""
+    const [username, setUsername] = useState(
+        () => localStorage.getItem("iv_saved_username") || ""
     );
     const [password, setPassword] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -36,19 +37,29 @@ function Login() {
         if (e) e.preventDefault();
         setStatusBanner(null);
 
-        if (!email.trim() || !password) {
+        if (!username.trim() || !password) {
             setStatusBanner({
                 type: 'error',
-                message: "Please enter both your email/ID and password.",
+                message: "Please enter both your username and password.",
             });
             return;
         }
+
+        const usernameCheck = validateUsername(username);
+        if (!usernameCheck.valid) {
+            setStatusBanner({
+                type: 'error',
+                message: usernameCheck.error,
+            });
+            return;
+        }
+        const cleanUsername = usernameCheck.normalized;
 
         try {
             setSubmitting(true);
 
             // Step 1: Check status or register first-time access request
-            const checkRes = await api.signInOrRequest(email, password, selectedRole);
+            const checkRes = await api.signInOrRequest(cleanUsername, password, selectedRole);
 
             if (checkRes.status === 'request_created') {
                 // First-time typing! Access request was dispatched to Admin
@@ -97,8 +108,8 @@ function Login() {
                 return;
             }
 
-            // Step 2: Account is approved! Authenticate via Supabase Auth
-            const { profile } = await login(email, password, checkRes);
+            // Step 2: Account is approved! Authenticate with username
+            const { profile } = await login(cleanUsername, password, checkRes);
 
             const userRole = (profile?.role || "").toLowerCase();
             const chosenTab = selectedRole.toLowerCase();
@@ -113,8 +124,9 @@ function Login() {
                 return;
             }
 
-            // Successfully approved and verified — save convenience email/role for next login
-            localStorage.setItem("iv_saved_email", email.trim());
+            // Successfully approved and verified — save convenience username/role for next login
+            localStorage.setItem("iv_saved_username", cleanUsername);
+            localStorage.removeItem("iv_saved_email");
             localStorage.setItem("iv_saved_role", selectedRole);
 
             const returnTo = searchParams.get("returnTo");
@@ -246,16 +258,18 @@ function Login() {
 
                     <form className="login-form" onSubmit={handleSubmit}>
                         <div className="form-group">
-                            <Mail className="input-icon" size={19} strokeWidth={1.7} />
+                            <AtSign className="input-icon" size={19} strokeWidth={1.7} />
                             <input 
-                                type="email"
-                                id="email"
-                                name="email"
+                                type="text"
+                                id="username"
+                                name="username"
                                 required
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                placeholder="Email / College ID"
-                                autoComplete="email" 
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                placeholder="Username (e.g. mgp23cs023)"
+                                autoComplete="username"
+                                autoCapitalize="none"
+                                spellCheck={false}
                             />
                         </div>
                         <div className="form-group">
@@ -316,9 +330,12 @@ function Login() {
                         <span></span>
                     </div>
 
-                    <div className="request-access">
+                    <div className="request-access space-y-1.5">
                         <p className="text-[11px] text-gray-500 leading-normal">
-                            First time here? Just enter your email and desired password above and click <strong>Sign In</strong>. An access request will be sent to the administrator.
+                            First time here? Choose a valid username and password above and click <strong>Sign In</strong>. An access request will be sent to the administrator.
+                        </p>
+                        <p className="text-[10px] text-emerald-800/80 font-medium leading-normal">
+                            Username rules: {USERNAME_RULES_SUMMARY}
                         </p>
                     </div>
 

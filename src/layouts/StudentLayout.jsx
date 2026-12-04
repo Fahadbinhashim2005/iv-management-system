@@ -23,6 +23,7 @@ import FirstTimePermissionsPrompt from "../components/common/FirstTimePermission
 import { useAuth } from "../context/AuthContext";
 import Avatar from "../components/Avatar";
 import { useAnnouncementAlerts } from "../features/updates/hooks/useAnnouncementAlerts";
+import { getProfileUsername, formatDisplayNameFromUsername } from "../../shared/username";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 import { useSwipePageNav } from "../hooks/useSwipePageNav";
 import { syncPushSubscriptionIfGranted } from "../utils/pushClient";
@@ -69,8 +70,12 @@ function StudentLayoutInner() {
     void syncPushSubscriptionIfGranted(user?.id);
   }, [user?.id]);
 
+  const studentUsername = getProfileUsername(profile) || getProfileUsername(user);
   const studentName =
-    profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Student";
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    formatDisplayNameFromUsername(studentUsername) ||
+    "Student";
   const studentRoll = profile?.roll_no || "CS-2026-Pending";
   const studentSem = profile?.semester ? `Sem ${profile.semester}` : "Sem 5";
   const userRole = String(profile?.role || "student").toLowerCase();

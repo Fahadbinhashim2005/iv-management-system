@@ -493,7 +493,7 @@ export function createAttendanceRouter({
         presentAll.push({
           id: rec.student_id,
           name: rec.studentName || 'Student',
-          email: rec.studentEmail || '',
+          username: rec.studentUsername || '',
           rollNumber: rec.studentRollNumber || '',
           department: rec.studentDepartment || '',
           batch: rec.studentBatch || '',
@@ -508,7 +508,7 @@ export function createAttendanceRouter({
 
       const matchesFilter = (row) => {
         if (q) {
-          const hay = `${row.name} ${row.rollNumber} ${row.email}`.toLowerCase();
+          const hay = `${row.name} ${row.rollNumber} ${row.username || row.email || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         if (group) {

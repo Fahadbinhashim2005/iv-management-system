@@ -19,6 +19,13 @@ import roomsRouter from './routes/rooms.js';
 import pushRouter from './routes/push.js';
 import transportRouter from './routes/transport.js';
 import { isPushConfigured } from './services/pushService.js';
+import {
+  normalizeUsername,
+  validateUsername,
+  toInternalAuthEmail,
+  formatDisplayNameFromUsername,
+  getProfileUsername,
+} from '../shared/username.js';
 
 dotenv.config();
 
@@ -100,50 +107,105 @@ async function findAuthUserByEmail(adminClient, targetEmail) {
 }
 
 /**
+ * Resolve profile by username (or internal/legacy email fallback) gracefully.
+ */
+async function findProfileByUsername(adminClient, rawUsername) {
+  const clean = normalizeUsername(rawUsername);
+  if (!clean) return null;
+
+  const { data: byUsername, error: uErr } = await adminClient
+    .from('profiles')
+    .select('*')
+    .eq('username', clean)
+    .maybeSingle();
+
+  if (!uErr && byUsername) return byUsername;
+
+  const candidateEmails =
+    clean === 'admin'
+      ? ['admin@college.edu', toInternalAuthEmail('admin')]
+      : [toInternalAuthEmail(clean)];
+
+  if (clean.includes('@')) {
+    candidateEmails.unshift(clean);
+  }
+
+  for (const em of candidateEmails) {
+    const { data: byEmail } = await adminClient
+      .from('profiles')
+      .select('*')
+      .eq('email', em)
+      .maybeSingle();
+    if (byEmail) return byEmail;
+  }
+
+  return null;
+}
+
+/**
  * Resolve or provision a real UUID Supabase user/profile for bootstrap Chief Admin.
  * Never returns synthetic non-UUID ids like 'usr_admin_01'.
  */
-async function resolveOrProvisionBootstrapAdmin(adminClient, email, password) {
-  const cleanEmail = email.trim().toLowerCase();
-  const { data: existingProfile } = await adminClient
-    .from('profiles')
-    .select('*')
-    .eq('email', cleanEmail)
-    .maybeSingle();
+async function resolveOrProvisionBootstrapAdmin(adminClient, identifier, password) {
+  const cleanUsername = normalizeUsername(identifier) === 'admin@college.edu' ? 'admin' : normalizeUsername(identifier);
+  const existingProfile = await findProfileByUsername(adminClient, cleanUsername);
 
   if (existingProfile?.id) {
-    return existingProfile;
+    return {
+      ...existingProfile,
+      username: getProfileUsername(existingProfile) || 'admin',
+    };
   }
 
-  let authUser = await findAuthUserByEmail(adminClient, cleanEmail);
+  const internalEmail = toInternalAuthEmail(cleanUsername);
+  let authUser =
+    (await findAuthUserByEmail(adminClient, internalEmail)) ||
+    (cleanUsername === 'admin' ? await findAuthUserByEmail(adminClient, 'admin@college.edu') : null);
+
   if (!authUser) {
     const { data: createdAuth, error: createErr } = await adminClient.auth.admin.createUser({
-      email: cleanEmail,
+      email: internalEmail,
       password,
       email_confirm: true,
       app_metadata: { role: 'admin' },
-      user_metadata: { full_name: 'Chief Administrator', role: 'admin' },
+      user_metadata: { username: cleanUsername, full_name: 'Chief Administrator', role: 'admin' },
     });
     if (createErr) throw createErr;
     authUser = createdAuth.user;
   }
 
-  const { data: upserted, error: upsertErr } = await adminClient
+  const payload = {
+    id: authUser.id,
+    username: cleanUsername,
+    email: authUser.email || internalEmail,
+    full_name: 'Chief Administrator',
+    role: 'admin',
+    approval_status: 'approved',
+    is_active: true,
+    must_change_password: false,
+  };
+
+  let { data: upserted, error: upsertErr } = await adminClient
     .from('profiles')
-    .upsert({
-      id: authUser.id,
-      email: cleanEmail,
-      full_name: 'Chief Administrator',
-      role: 'admin',
-      approval_status: 'approved',
-      is_active: true,
-      must_change_password: false,
-    })
+    .upsert(payload)
     .select('*')
     .single();
 
+  if (upsertErr && String(upsertErr.message || '').includes('username')) {
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.username;
+    ({ data: upserted, error: upsertErr } = await adminClient
+      .from('profiles')
+      .upsert(fallbackPayload)
+      .select('*')
+      .single());
+  }
+
   if (upsertErr) throw upsertErr;
-  return upserted;
+  return {
+    ...upserted,
+    username: getProfileUsername(upserted) || cleanUsername,
+  };
 }
 
 export function createApp({ env = process.env } = {}) {
@@ -168,7 +230,7 @@ export function createApp({ env = process.env } = {}) {
   // 3. Body parser
   app.use(express.json());
 
-  // 4. Rate Limiting (shared campus/hotel NAT safe + per-email brute-force throttle)
+  // 4. Rate Limiting (shared campus/hotel NAT safe + per-account brute-force throttle)
   const authIpLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 300,
@@ -183,8 +245,8 @@ export function createApp({ env = process.env } = {}) {
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: (req) => {
-      const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-      return rawEmail ? `acct:${rawEmail}` : ipKeyGenerator(req.ip || '');
+      const rawAcct = normalizeUsername(req.body?.username || req.body?.email || '');
+      return rawAcct ? `acct:${rawAcct}` : ipKeyGenerator(req.ip || '');
     },
     message: { error: 'Too many sign-in attempts for this account. Please wait 15 minutes.' },
   });
@@ -239,12 +301,14 @@ export function createApp({ env = process.env } = {}) {
   // ---------------------------------------------------------------------------
   app.post('/api/auth/sign-in-or-request', authIpLimiter, authAccountLimiter, async (req, res) => {
     try {
-      const { email, password, role, full_name } = req.body || {};
-      if (!email || !email.trim()) {
-        return res.status(400).json({ error: 'Email address is required.' });
+      const { username, password, role, full_name } = req.body || {};
+      const check = validateUsername(username);
+      if (!check.valid) {
+        return res.status(400).json({ error: check.error });
       }
 
-      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedUsername = check.normalized;
+      const internalEmail = toInternalAuthEmail(normalizedUsername);
       const normalizedRole = (role || 'student').toLowerCase();
 
       if (!['student', 'coordinator', 'admin'].includes(normalizedRole)) {
@@ -257,22 +321,14 @@ export function createApp({ env = process.env } = {}) {
         });
       }
 
-      const { data: profile, error: lookupErr } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('email', normalizedEmail)
-        .maybeSingle();
-
-      if (lookupErr) {
-        console.error('[sign-in-or-request profile lookup error]:', lookupErr.message);
-        return res.status(500).json({ error: 'Unable to check account status right now.' });
-      }
+      const profile = await findProfileByUsername(supabaseAdmin, normalizedUsername);
 
       if (profile) {
         if (profile.approval_status === 'pending') {
           return res.json({
             status: 'pending',
             exists: true,
+            username: getProfileUsername(profile) || normalizedUsername,
             role: profile.role,
             message:
               'Your access request is currently pending Admin approval. You will be able to log in once the administrator approves your request.',
@@ -282,6 +338,7 @@ export function createApp({ env = process.env } = {}) {
           return res.status(403).json({
             status: 'rejected',
             exists: true,
+            username: getProfileUsername(profile) || normalizedUsername,
             error: 'Your access request was declined by the administrator.',
           });
         }
@@ -289,6 +346,7 @@ export function createApp({ env = process.env } = {}) {
           return res.status(403).json({
             status: 'inactive',
             exists: true,
+            username: getProfileUsername(profile) || normalizedUsername,
             error: 'Your account has been deactivated by the administrator.',
           });
         }
@@ -305,6 +363,7 @@ export function createApp({ env = process.env } = {}) {
         return res.json({
           status: 'approved',
           exists: true,
+          username: getProfileUsername(profile) || normalizedUsername,
           role: profile.role,
           message: 'Account is approved. Please sign in.',
         });
@@ -320,26 +379,19 @@ export function createApp({ env = process.env } = {}) {
         });
       }
 
-      const rawPrefix = normalizedEmail.split('@')[0];
-      const derivedName =
-        full_name?.trim() ||
-        rawPrefix
-          .replace(/[._-]+/g, ' ')
-          .split(' ')
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-          .join(' ');
+      const derivedName = full_name?.trim() || formatDisplayNameFromUsername(normalizedUsername);
 
       let authUserId = null;
       const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-        email: normalizedEmail,
+        email: internalEmail,
         password,
         email_confirm: true,
         app_metadata: { role: normalizedRole },
-        user_metadata: { full_name: derivedName, role: normalizedRole },
+        user_metadata: { username: normalizedUsername, full_name: derivedName, role: normalizedRole },
       });
 
       if (authErr) {
-        const existingAuthUser = await findAuthUserByEmail(supabaseAdmin, normalizedEmail);
+        const existingAuthUser = await findAuthUserByEmail(supabaseAdmin, internalEmail);
         if (existingAuthUser) {
           authUserId = existingAuthUser.id;
           await supabaseAdmin.auth.admin.updateUserById(authUserId, {
@@ -353,18 +405,28 @@ export function createApp({ env = process.env } = {}) {
         authUserId = authData.user.id;
       }
 
-      const { error: pErr } = await supabaseAdmin.from('profiles').upsert(
-        {
-          id: authUserId,
-          email: normalizedEmail,
-          full_name: derivedName,
-          role: normalizedRole,
-          approval_status: 'pending',
-          is_active: false,
-          must_change_password: false,
-        },
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
+      const profileInsert = {
+        id: authUserId,
+        username: normalizedUsername,
+        email: internalEmail,
+        full_name: derivedName,
+        role: normalizedRole,
+        approval_status: 'pending',
+        is_active: false,
+        must_change_password: false,
+      };
+
+      let { error: pErr } = await supabaseAdmin
+        .from('profiles')
+        .upsert(profileInsert, { onConflict: 'id', ignoreDuplicates: true });
+
+      if (pErr && String(pErr.message || '').includes('username')) {
+        const fallbackInsert = { ...profileInsert };
+        delete fallbackInsert.username;
+        ({ error: pErr } = await supabaseAdmin
+          .from('profiles')
+          .upsert(fallbackInsert, { onConflict: 'id', ignoreDuplicates: true }));
+      }
 
       if (pErr) {
         console.warn('[sign-in-or-request profile insert note]:', pErr.message);
@@ -374,12 +436,13 @@ export function createApp({ env = process.env } = {}) {
         action: 'SUBMIT_ACCESS_REQUEST',
         resource_type: 'user',
         resource_id: authUserId,
-        details: { email: normalizedEmail, role: normalizedRole, full_name: derivedName },
+        details: { username: normalizedUsername, role: normalizedRole, full_name: derivedName },
       });
 
       return res.status(201).json({
         success: true,
         status: 'request_created',
+        username: normalizedUsername,
         message:
           'Access request submitted! Your account has been sent to the Admin for approval. Once approved, you can log in directly with this password.',
       });
@@ -391,15 +454,19 @@ export function createApp({ env = process.env } = {}) {
 
   /**
    * POST /api/auth/login
-   * Unified sign-in endpoint with real password verification
+   * Unified username sign-in endpoint with real password verification
    */
   app.post('/api/auth/login', authIpLimiter, authAccountLimiter, async (req, res) => {
     try {
-      const { email, password } = req.body || {};
-      if (!email || !password) {
-        return res.status(400).json({ error: 'Email and password are required.' });
+      const { username, password } = req.body || {};
+      if (!username || !password) {
+        return res.status(400).json({ error: 'Username and password are required.' });
       }
-      const cleanEmail = email.trim().toLowerCase();
+      const check = validateUsername(username);
+      if (!check.valid) {
+        return res.status(400).json({ error: check.error });
+      }
+      const cleanUsername = check.normalized;
 
       if (!isSupabaseConfiguredOnServer || !supabasePublic || !supabaseAdmin) {
         return res.status(503).json({
@@ -407,25 +474,39 @@ export function createApp({ env = process.env } = {}) {
         });
       }
 
+      const existingProfile = await findProfileByUsername(supabaseAdmin, cleanUsername);
+      const candidateAuthEmail =
+        existingProfile?.email ||
+        (cleanUsername === 'admin' ? 'admin@college.edu' : toInternalAuthEmail(cleanUsername));
+
       // 1. Primary Supabase Auth password check
       let { data: authData, error: authErr } = await supabasePublic.auth.signInWithPassword({
-        email: cleanEmail,
+        email: candidateAuthEmail,
         password,
       });
 
-      if (authErr && authErr.message?.toLowerCase().includes('email not confirmed')) {
-        const { data: prof } = await supabaseAdmin
-          .from('profiles')
-          .select('id, approval_status, role, is_active')
-          .eq('email', cleanEmail)
-          .maybeSingle();
+      // Fallback try for newly seeded admin using internal domain if legacy admin@college.edu wasn't found
+      if (authErr && !existingProfile && cleanUsername === 'admin') {
+        const alt = await supabasePublic.auth.signInWithPassword({
+          email: toInternalAuthEmail('admin'),
+          password,
+        });
+        if (!alt.error && alt.data?.user) {
+          authData = alt.data;
+          authErr = null;
+        }
+      }
 
-        if (prof && (prof.role === 'admin' || prof.approval_status === 'approved')) {
-          await supabaseAdmin.auth.admin.updateUserById(prof.id, {
+      if (authErr && authErr.message?.toLowerCase().includes('email not confirmed') && existingProfile) {
+        if (existingProfile.role === 'admin' || existingProfile.approval_status === 'approved') {
+          await supabaseAdmin.auth.admin.updateUserById(existingProfile.id, {
             email_confirm: true,
             ban_duration: 'none',
           });
-          const retry = await supabasePublic.auth.signInWithPassword({ email: cleanEmail, password });
+          const retry = await supabasePublic.auth.signInWithPassword({
+            email: candidateAuthEmail,
+            password,
+          });
           authData = retry.data;
           authErr = retry.error;
         }
@@ -438,14 +519,20 @@ export function createApp({ env = process.env } = {}) {
           .eq('id', authData.user.id)
           .maybeSingle();
 
-        const resolvedProfile = profile || {
-          id: authData.user.id,
-          email: authData.user.email,
-          full_name: authData.user.user_metadata?.full_name || 'User',
-          role: authData.user.app_metadata?.role || 'student',
-          approval_status: 'approved',
-          is_active: true,
-        };
+        const resolvedProfile = profile
+          ? {
+              ...profile,
+              username: getProfileUsername(profile) || cleanUsername,
+            }
+          : {
+              id: authData.user.id,
+              username: cleanUsername,
+              email: authData.user.email,
+              full_name: authData.user.user_metadata?.full_name || formatDisplayNameFromUsername(cleanUsername),
+              role: authData.user.app_metadata?.role || 'student',
+              approval_status: 'approved',
+              is_active: true,
+            };
 
         if (String(resolvedProfile.role).toLowerCase() !== 'admin') {
           if (resolvedProfile.approval_status === 'pending') {
@@ -472,10 +559,10 @@ export function createApp({ env = process.env } = {}) {
 
       // 2. Configured bootstrap admin credential (requires ADMIN_INITIAL_PASSWORD env var; real UUID only)
       const adminInitialPassword = String(env.ADMIN_INITIAL_PASSWORD || '').trim();
-      if (adminInitialPassword && cleanEmail === 'admin@college.edu' && password === adminInitialPassword) {
+      if (adminInitialPassword && cleanUsername === 'admin' && password === adminInitialPassword) {
         const adminProfile = await resolveOrProvisionBootstrapAdmin(
           supabaseAdmin,
-          cleanEmail,
+          cleanUsername,
           adminInitialPassword
         );
         return res.json({
@@ -521,9 +608,11 @@ export function createApp({ env = process.env } = {}) {
         return res.status(503).json({ error: 'Authentication service unavailable.' });
       }
 
-      const email = String(req.user?.email || '').trim().toLowerCase();
+      const email = String(
+        req.user?.email || toInternalAuthEmail(req.user?.username || '')
+      ).trim().toLowerCase();
       if (!email) {
-        return res.status(400).json({ error: 'Account email is missing.' });
+        return res.status(400).json({ error: 'Account authentication identity is missing.' });
       }
 
       const { data: authCheck, error: checkErr } = await supabasePublic.auth.signInWithPassword({
@@ -609,20 +698,21 @@ export function createApp({ env = process.env } = {}) {
 
       const sorted = (data || [])
         .filter((r) => {
-          if (!r?.full_name && !r?.name && !r?.email) return false;
+          if (!r?.full_name && !r?.name && !r?.username && !r?.email) return false;
           if (String(r.role || '').toLowerCase() !== 'coordinator') return false;
           const status = String(r.approval_status || 'approved').toLowerCase();
           return status === 'approved' && r.is_active !== false;
         })
         .sort((a, b) =>
           rank(a) - rank(b) ||
-          String(a.full_name || a.name || a.email).localeCompare(
-            String(b.full_name || b.name || b.email)
+          String(a.full_name || a.name || getProfileUsername(a)).localeCompare(
+            String(b.full_name || b.name || getProfileUsername(b))
           )
         )
         .map((r) => ({
           id: r.id,
-          full_name: r.full_name || r.name || r.email,
+          username: getProfileUsername(r),
+          full_name: r.full_name || r.name || getProfileUsername(r) || 'Coordinator',
           role: r.role,
           coordinator_type: r.coordinator_type || 'faculty',
           department: r.department || '',
@@ -689,20 +779,36 @@ export function createApp({ env = process.env } = {}) {
         return res.status(503).json({ error: 'Database client unavailable.' });
       }
 
-      const { data: profiles, error: pErr } = await sb
+      let { data: profiles, error: pErr } = await sb
         .from('profiles')
         .select(
-          'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at'
+          'id, username, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at'
         )
         .in('role', ['student', 'coordinator'])
         .eq('approval_status', 'approved')
         .order('full_name', { ascending: true });
 
+      if (pErr && String(pErr.message || '').includes('username')) {
+        ({ data: profiles, error: pErr } = await sb
+          .from('profiles')
+          .select(
+            'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at'
+          )
+          .in('role', ['student', 'coordinator'])
+          .eq('approval_status', 'approved')
+          .order('full_name', { ascending: true }));
+      }
+
       if (pErr) {
         return res.status(500).json({ error: pErr.message });
       }
 
-      return res.json({ success: true, count: (profiles || []).length, students: profiles || [] });
+      const normalized = (profiles || []).map((p) => ({
+        ...p,
+        username: getProfileUsername(p),
+      }));
+
+      return res.json({ success: true, count: normalized.length, students: normalized });
     } catch (err) {
       console.error('[GET /api/coordinator/students Error]:', err);
       return res.status(500).json({ error: 'Failed to retrieve approved students.' });

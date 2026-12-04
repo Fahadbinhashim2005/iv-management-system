@@ -28,6 +28,11 @@ import {
 import toast from "react-hot-toast";
 import { api } from "../../services/api";
 import { downloadCsvFile } from "../../lib/exportUtils";
+import {
+  validateUsername,
+  getProfileUsername,
+  USERNAME_RULES_SUMMARY,
+} from "../../../shared/username";
 
 function generateRandomPassword(length = 12) {
   const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*";
@@ -68,7 +73,7 @@ export default function AdminStudents() {
   // Add Single Student Form
   const [formData, setFormData] = useState({
     full_name: "",
-    email: "",
+    username: "",
     roll_no: "",
     gender: "",
     department: "Computer Science & Engineering",
@@ -128,9 +133,10 @@ export default function AdminStudents() {
 
   // 1. One-click Approve Request
   const handleApproveRequest = async (req) => {
+    const uname = getProfileUsername(req);
     try {
-      await api.approveAccessRequest(req.id, req.email);
-      toast.success(`Approved ${req.full_name} (${req.email}). They can now sign in!`);
+      await api.approveAccessRequest(req.id, uname);
+      toast.success(`Approved ${req.full_name} (@${uname}). They can now sign in!`);
       loadAllData();
     } catch (err) {
       toast.error(err.message || "Failed to approve request.");
@@ -139,10 +145,11 @@ export default function AdminStudents() {
 
   // 2. Reject Request
   const handleRejectRequest = async (req) => {
-    if (!window.confirm(`Decline access request from ${req.full_name} (${req.email})?`)) return;
+    const uname = getProfileUsername(req);
+    if (!window.confirm(`Decline access request from ${req.full_name} (@${uname})?`)) return;
     try {
-      await api.rejectAccessRequest(req.id, req.email);
-      toast.success(`Declined request from ${req.email}.`);
+      await api.rejectAccessRequest(req.id, uname);
+      toast.success(`Declined request from @${uname}.`);
       loadAllData();
     } catch (err) {
       toast.error(err.message || "Failed to decline request.");
@@ -152,10 +159,17 @@ export default function AdminStudents() {
   // 3. Add single student manually (pre-approved)
   const handleAddStudent = async (e) => {
     e.preventDefault();
+    const check = validateUsername(formData.username);
+    if (!check.valid) {
+      toast.error(check.error);
+      return;
+    }
+    const cleanUsername = check.normalized;
+
     try {
       setLoading(true);
       const res = await api.createAdminUser({
-        email: formData.email,
+        username: cleanUsername,
         password: formData.password,
         full_name: formData.full_name,
         role: "student",
@@ -171,7 +185,7 @@ export default function AdminStudents() {
       if (res?.user) {
         setCredentialCard({
           full_name: formData.full_name,
-          email: formData.email,
+          username: cleanUsername,
           password: res.user.initial_password || formData.password,
           roll_no: formData.roll_no,
         });
@@ -180,7 +194,7 @@ export default function AdminStudents() {
         setShowPw(false);
         setFormData({
           full_name: "",
-          email: "",
+          username: "",
           roll_no: "",
           gender: "",
           department: "Computer Science & Engineering",
@@ -273,7 +287,7 @@ export default function AdminStudents() {
   };
 
   const handleDeleteStudent = async (student) => {
-    const label = student.full_name || student.email;
+    const label = student.full_name || getProfileUsername(student);
     if (!window.confirm(`Permanently remove student "${label}"? This cannot be undone.`)) return;
     try {
       await api.deleteAdminUser(student.id);
@@ -293,7 +307,7 @@ export default function AdminStudents() {
       const res = await api.resetUserPassword(student.id, tempPw);
       setCredentialCard({
         full_name: student.full_name,
-        email: student.email,
+        username: getProfileUsername(student),
         password: res.temporary_password || tempPw,
         roll_no: student.student_details?.roll_no || student.roll_number || "Student",
       });
@@ -324,17 +338,17 @@ export default function AdminStudents() {
       }
 
       const headers = lines[0].split(",").map((h) => h.trim().toLowerCase().replace(/['"]+/g, ''));
-      const required = ["full_name", "email", "roll_no"];
+      const required = ["full_name", "username", "roll_no"];
       const missing = required.filter((r) => !headers.includes(r));
 
       if (missing.length > 0) {
-        setBulkErrors([`Missing required headers: ${missing.join(", ")}. Expected: full_name, email, roll_no, department, batch, phone`]);
+        setBulkErrors([`Missing required headers: ${missing.join(", ")}. Expected: full_name, username, roll_no, department, batch, phone`]);
         return;
       }
 
       const parsed = [];
       const validationErrors = [];
-      const seenEmails = new Set();
+      const seenUsernames = new Set();
 
       for (let i = 1; i < lines.length; i++) {
         const row = lines[i].split(",").map((c) => c.trim().replace(/^["']|["']$/g, ''));
@@ -345,12 +359,16 @@ export default function AdminStudents() {
           rowObj[h] = row[index] || "";
         });
 
-        if (!rowObj.email || !rowObj.full_name) {
-          validationErrors.push(`Row ${i + 1}: Missing name or email.`);
-        } else if (seenEmails.has(rowObj.email.toLowerCase())) {
-          validationErrors.push(`Row ${i + 1}: Duplicate email (${rowObj.email}) in file.`);
+        const unameCheck = validateUsername(rowObj.username);
+        if (!rowObj.full_name) {
+          validationErrors.push(`Row ${i + 1}: Missing student full name.`);
+        } else if (!unameCheck.valid) {
+          validationErrors.push(`Row ${i + 1}: ${unameCheck.error}`);
+        } else if (seenUsernames.has(unameCheck.normalized)) {
+          validationErrors.push(`Row ${i + 1}: Duplicate username (${unameCheck.normalized}) in file.`);
         } else {
-          seenEmails.add(rowObj.email.toLowerCase());
+          seenUsernames.add(unameCheck.normalized);
+          rowObj.username = unameCheck.normalized;
           rowObj.temporary_password = generateRandomPassword(12);
           parsed.push(rowObj);
         }
@@ -365,10 +383,10 @@ export default function AdminStudents() {
   const handleDownloadCsvTemplate = () => {
     downloadCsvFile(
       "student_bulk_import_template.csv",
-      ["full_name", "email", "roll_no", "gender", "department", "batch", "phone"],
+      ["full_name", "username", "roll_no", "gender", "department", "batch", "phone"],
       [
-        ["Aarav Menon", "aarav.cs23@college.edu", "CS-2023-014", "male", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543210"],
-        ["Ananya Nair", "ananya.cs23@college.edu", "CS-2023-015", "female", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543211"],
+        ["Aarav Menon", "aarav.cs23", "MGP23CS014", "male", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543210"],
+        ["Ananya Nair", "ananya.cs23", "MGP23CS015", "female", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543211"],
       ]
     );
     toast.success("Downloaded sample CSV template.");
@@ -393,10 +411,10 @@ export default function AdminStudents() {
     if (!bulkResult?.users || bulkResult.users.length === 0) return;
     downloadCsvFile(
       `student_credentials_${Date.now()}.csv`,
-      ["full_name", "email", "roll_no", "department", "temporary_password"],
+      ["full_name", "username", "roll_no", "department", "temporary_password"],
       bulkResult.users.map((u) => [
         u.full_name,
-        u.email,
+        getProfileUsername(u),
         u.roll_no,
         u.department,
         u.temporary_password,
@@ -408,13 +426,13 @@ export default function AdminStudents() {
   // Filter
   const filteredRequests = pendingRequests.filter((r) => {
     const s = searchTerm.toLowerCase();
-    return (r.full_name || "").toLowerCase().includes(s) || (r.email || "").toLowerCase().includes(s);
+    return (r.full_name || "").toLowerCase().includes(s) || getProfileUsername(r).includes(s);
   });
 
   const filteredApproved = approvedStudents.filter((a) => {
     const s = searchTerm.toLowerCase();
     const roll = a.roll_no || a.student_details?.roll_no || a.roll_number || "";
-    return (a.full_name || "").toLowerCase().includes(s) || (a.email || "").toLowerCase().includes(s) || roll.toLowerCase().includes(s);
+    return (a.full_name || "").toLowerCase().includes(s) || getProfileUsername(a).includes(s) || roll.toLowerCase().includes(s);
   });
 
   const boysCount = approvedStudents.filter((s) => (s.gender || "").toLowerCase() === "male").length;
@@ -427,11 +445,11 @@ export default function AdminStudents() {
     }
     downloadCsvFile(
       `IV2026_Students_${new Date().toISOString().slice(0, 10)}.csv`,
-      ["Name", "Roll No", "Email", "Department", "Batch", "Semester", "Gender", "Phone", "Status"],
+      ["Name", "Roll No", "Username", "Department", "Batch", "Semester", "Gender", "Phone", "Status"],
       filteredApproved.map((s) => [
         s.full_name || "",
         s.roll_no || s.student_details?.roll_no || s.roll_number || "",
-        s.email || "",
+        getProfileUsername(s),
         s.department || s.student_details?.department || "",
         s.batch || "",
         s.semester ?? "",
@@ -609,8 +627,8 @@ export default function AdminStudents() {
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
         <input
           type="text"
-          placeholder="Search by student name, email, or roll..."
-          aria-label="Search students by name, email, or roll number"
+          placeholder="Search by student name, username, or roll..."
+          aria-label="Search students by name, username, or roll number"
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-xs"
@@ -625,7 +643,7 @@ export default function AdminStudents() {
               <Clock size={36} className="mx-auto text-emerald-600 opacity-60" />
               <h3 className="font-bold text-gray-900 text-base">No Pending Student Requests</h3>
               <p className="text-xs text-gray-500 max-w-sm mx-auto">
-                When a student signs in for the first time with their email and password, their request will appear here for your one-click approval.
+                When a student signs in for the first time with their username and password, their request will appear here for your one-click approval.
               </p>
             </div>
           ) : (
@@ -637,8 +655,8 @@ export default function AdminStudents() {
                 >
                   <div className="flex items-start justify-between">
                     <div>
-                      <h4 className="font-black text-emerald-950 text-base">{req.full_name || req.email.split('@')[0]}</h4>
-                      <p className="text-xs text-gray-500 font-mono">{req.email}</p>
+                      <h4 className="font-black text-emerald-950 text-base">{req.full_name || getProfileUsername(req)}</h4>
+                      <p className="text-xs text-gray-500 font-mono">@{getProfileUsername(req)}</p>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
                       <Clock size={11} />
@@ -697,7 +715,7 @@ export default function AdminStudents() {
                       <div className="min-w-0">
                         <p className="truncate font-bold text-emerald-950 text-sm">{student.full_name}</p>
                         <p className="font-mono text-[11px] text-gray-500">{roll}</p>
-                        <p className="mt-0.5 truncate text-xs text-gray-600">{student.email}</p>
+                        <p className="mt-0.5 truncate text-xs text-gray-600 font-mono">@{getProfileUsername(student)}</p>
                         <p className="text-[11px] text-gray-400">
                           {dept}{student.batch ? ` • ${student.batch}` : ""}{student.phone ? ` • ${student.phone}` : ""}
                         </p>
@@ -817,7 +835,7 @@ export default function AdminStudents() {
                         </td>
 
                         <td className="px-5 py-4">
-                          <p className="text-gray-900 font-medium">{student.email}</p>
+                          <p className="text-gray-900 font-medium font-mono">@{getProfileUsername(student)}</p>
                           <p className="text-[11px] text-gray-500">
                             {dept}{student.batch ? ` • ${student.batch}` : ""}{student.phone ? ` • ${student.phone}` : ""}
                           </p>
@@ -941,8 +959,8 @@ export default function AdminStudents() {
                 <span className="font-bold text-gray-900 truncate">{credentialCard.full_name}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
-                <span className="text-gray-500">Email:</span>
-                <span className="font-bold text-gray-900 select-all break-all text-right">{credentialCard.email}</span>
+                <span className="text-gray-500">Username:</span>
+                <span className="font-bold text-gray-900 select-all break-all text-right">{credentialCard.username}</span>
               </div>
               <div className="flex justify-between items-center gap-2 bg-amber-50 p-2 rounded-lg border border-amber-200">
                 <span className="text-amber-900 font-sans font-bold">Password:</span>
@@ -955,7 +973,7 @@ export default function AdminStudents() {
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(
-                    `IV Connect Student Credentials\nName: ${credentialCard.full_name}\nEmail: ${credentialCard.email}\nPassword: ${credentialCard.password}`
+                    `IV Connect Student Credentials\nName: ${credentialCard.full_name}\nUsername: ${credentialCard.username}\nPassword: ${credentialCard.password}`
                   );
                   toast.success("Copied to clipboard.");
                 }}
@@ -1038,16 +1056,19 @@ export default function AdminStudents() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
-                    Email *
+                    Username *
                   </label>
                   <input
-                    type="email"
+                    type="text"
                     required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="student@college.edu"
+                    value={formData.username}
+                    onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                    placeholder="e.g. mgp23cs023"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
                   />
+                  <p className="mt-1 text-[10px] text-gray-400">{USERNAME_RULES_SUMMARY}</p>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
@@ -1212,7 +1233,8 @@ export default function AdminStudents() {
                 <p className="text-xs font-bold text-gray-700">
                   {csvFile ? `Selected: ${csvFile.name} (${parsedRows.length} valid rows)` : "Click to choose CSV file"}
                 </p>
-                <p className="text-[11px] text-gray-400">full_name, email, roll_no, gender (optional), department, batch, phone</p>
+                <p className="text-[11px] text-gray-400">full_name, username, roll_no, gender (optional), department, batch, phone</p>
+                <p className="text-[10px] text-emerald-700">{USERNAME_RULES_SUMMARY}</p>
               </label>
             </div>
 
@@ -1282,7 +1304,7 @@ export default function AdminStudents() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <h3 className="font-black text-xl text-emerald-950">Edit Student Profile</h3>
-                <p className="text-xs text-gray-500 font-mono">{editingStudent.email}</p>
+                <p className="text-xs text-gray-500 font-mono">@{getProfileUsername(editingStudent)}</p>
               </div>
               <button
                 type="button"

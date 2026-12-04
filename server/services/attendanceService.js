@@ -1,4 +1,5 @@
 import { generateSessionSecret } from './attendanceTokens.js';
+import { getProfileUsername } from '../../shared/username.js';
 
 export const ATTENDANCE_PURPOSES = [
   'departure',
@@ -193,6 +194,14 @@ export function createSupabaseAttendanceStore(getClient) {
         return req.user.id;
       }
       const sb = getClient(req);
+      if (req.user?.username) {
+        const { data: byUsername, error } = await sb
+          .from('profiles')
+          .select('id')
+          .eq('username', req.user.username.toLowerCase())
+          .maybeSingle();
+        if (!error && byUsername?.id) return byUsername.id;
+      }
       if (req.user?.email) {
         const { data: byEmail } = await sb
           .from('profiles')
@@ -456,15 +465,18 @@ export function createSupabaseAttendanceStore(getClient) {
       if (enrollErr && profErr) throw enrollErr;
 
       const byId = new Map();
-      const mapRow = (p) => ({
-        id: p.id,
-        name: p.full_name || p.email?.split('@')[0] || 'Student',
-        email: p.email || '',
-        rollNumber: p.roll_no || p.roll_number || '',
-        department: p.department || '',
-        batch: p.batch || p.academic_batch || '',
-        phone: p.phone || p.phone_number || '',
-      });
+      const mapRow = (p) => {
+        const username = getProfileUsername(p);
+        return {
+          id: p.id,
+          name: p.full_name || username || 'Student',
+          username,
+          rollNumber: p.roll_no || p.roll_number || '',
+          department: p.department || '',
+          batch: p.batch || p.academic_batch || '',
+          phone: p.phone || p.phone_number || '',
+        };
+      };
 
       for (const p of profileData || []) {
         if (p?.id) byId.set(p.id, mapRow(p));
@@ -511,10 +523,11 @@ export function createSupabaseAttendanceStore(getClient) {
 
       return (data || []).map((r) => {
         const st = profileMap[r.student_id];
+        const username = getProfileUsername(st);
         return {
           ...r,
-          studentName: st?.full_name || st?.email?.split('@')[0] || 'Student',
-          studentEmail: st?.email || '',
+          studentName: st?.full_name || username || 'Student',
+          studentUsername: username,
           studentRollNumber: st?.roll_no || '',
           studentDepartment: st?.department || '',
           studentBatch: st?.batch || '',

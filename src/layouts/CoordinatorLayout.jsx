@@ -23,6 +23,7 @@ import { useAuth } from "../context/AuthContext";
 import AttendanceBanner from "../features/attendance/components/AttendanceBanner";
 import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
 import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
+import { getProfileUsername, formatDisplayNameFromUsername } from "../../shared/username";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 import { useSwipePageNav } from "../hooks/useSwipePageNav";
 import { syncPushSubscriptionIfGranted } from "../utils/pushClient";
@@ -65,9 +66,13 @@ function CoordinatorLayoutInner() {
     void syncPushSubscriptionIfGranted(user?.id);
   }, [user?.id]);
 
+  const staffUsername = getProfileUsername(profile) || getProfileUsername(user);
   const staffName =
-    profile?.full_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Coordinator";
-  const staffSubtitle = profile?.department || profile?.email || "Faculty Coordinator";
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    formatDisplayNameFromUsername(staffUsername) ||
+    "Coordinator";
+  const staffSubtitle = profile?.department || (staffUsername ? `@${staffUsername}` : "Faculty Coordinator");
   const isAdminUser = String(profile?.role || "").toLowerCase() === "admin";
 
   const handleLogout = async () => {

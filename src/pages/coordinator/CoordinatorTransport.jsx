@@ -4,6 +4,7 @@ import { downloadCsvFile } from "../../lib/exportUtils";
 import { transportApi } from "../../features/transport/api/transportApi";
 import { attendanceApi } from "../../features/attendance/api/attendanceApi";
 import { tripConfig } from "../../config/tripConfig";
+import { getProfileUsername } from "../../../shared/username";
 import {
   Bus,
   TrainFront,
@@ -107,7 +108,7 @@ export default function CoordinatorTransport() {
           userId: p.id,
           role: p.role,
           student: p.full_name,
-          roll: p.roll_no || p.email || "--",
+          roll: p.roll_no || (getProfileUsername(p) ? `@${getProfileUsername(p)}` : "--"),
           coach: mode === "train" ? a.coach_number || "" : "",
           seat: a.seat_no || (mode === "bus" ? "Open Seating" : "--"),
           checkedIn: presentUserIds.has(p.id),
@@ -206,8 +207,8 @@ export default function CoordinatorTransport() {
     }
     const headers =
       currentUnit.mode === "train"
-        ? ["Coach", "Seat", "Name", "Role", "Roll / Email", "Boarding Status"]
-        : ["Seat", "Name", "Role", "Roll / Email", "Boarding Status"];
+        ? ["Coach", "Seat", "Name", "Role", "Roll / Username", "Boarding Status"]
+        : ["Seat", "Name", "Role", "Roll / Username", "Boarding Status"];
 
     downloadCsvFile(
       `${currentUnit.name.replace(/\s+/g, "_")}_Manifest.csv`,

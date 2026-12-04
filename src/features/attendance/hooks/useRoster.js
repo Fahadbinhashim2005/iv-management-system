@@ -135,7 +135,7 @@ export function useRoster(sessionId, { pollIntervalMs = 4000 } = {}) {
         {
           id: target.id,
           name: target.name,
-          email: target.email,
+          username: target.username || '',
           rollNumber: target.rollNumber,
           department: target.department,
           batch: target.batch,

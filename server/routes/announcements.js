@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole, supabaseAdmin } from '../middleware/auth.js';
 import { sendBroadcastAnnouncementPush } from '../services/pushService.js';
+import { normalizeUsername } from '../../shared/username.js';
 
 const router = Router();
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +29,14 @@ function buildGoogleMapsUrl({ locationUrl, locationLat, locationLng, locationNam
 async function resolveAuthorUuid(sb, user) {
   if (UUID_REGEX.test(String(user?.id || ''))) {
     return user.id;
+  }
+  if (user?.username) {
+    const { data, error } = await sb
+      .from('profiles')
+      .select('id')
+      .eq('username', normalizeUsername(user.username))
+      .maybeSingle();
+    if (!error && data?.id) return data.id;
   }
   if (user?.email) {
     const { data } = await sb

@@ -2,6 +2,12 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { api } from '../services/api';
+import {
+  validateUsername,
+  toInternalAuthEmail,
+  formatDisplayNameFromUsername,
+  getProfileUsername,
+} from '../../shared/username';
 
 const AuthContext = createContext(null);
 
@@ -43,22 +49,25 @@ export function AuthProvider({ children }) {
       if (!data) {
         // Profile missing or RLS blocked despite valid auth user — auto-construct safe profile so user is never falsely locked out
         const appRole = authUser?.app_metadata?.role || authUser?.user_metadata?.role || 'student';
+        const derivedUsername = getProfileUsername(authUser);
         const derivedName =
           authUser?.user_metadata?.full_name ||
-          (authUser?.email ? authUser.email.split('@')[0] : 'User');
+          formatDisplayNameFromUsername(derivedUsername);
 
         // Attempt background heal so database row is synced
         try {
+          const healRow = {
+            id: userId,
+            username: derivedUsername || undefined,
+            email: authUser?.email,
+            full_name: derivedName,
+            role: appRole,
+            approval_status: 'approved',
+            is_active: true,
+          };
           supabase
             .from('profiles')
-            .upsert({
-              id: userId,
-              email: authUser?.email,
-              full_name: derivedName,
-              role: appRole,
-              approval_status: 'approved',
-              is_active: true,
-            })
+            .upsert(healRow)
             .then(() => { });
         } catch {
           // Ignore non-blocking profile heal failure
@@ -66,6 +75,7 @@ export function AuthProvider({ children }) {
 
         return {
           id: userId,
+          username: derivedUsername,
           email: authUser?.email,
           full_name: derivedName,
           role: appRole,
@@ -111,6 +121,7 @@ export function AuthProvider({ children }) {
 
       const resolved = {
         ...data,
+        username: getProfileUsername(data) || getProfileUsername(authUser),
         role: normalizedRole,
       };
       localStorage.setItem('iv_user', JSON.stringify(resolved));
@@ -150,11 +161,12 @@ export function AuthProvider({ children }) {
             isValidJwt ||
             !isSupabaseConfigured
           ) {
-            setProfile(parsed);
+            setProfile({ ...parsed, username: getProfileUsername(parsed) });
             setUser({
               id: parsed.id,
+              username: getProfileUsername(parsed),
               email: parsed.email,
-              user_metadata: { full_name: parsed.full_name },
+              user_metadata: { username: getProfileUsername(parsed), full_name: parsed.full_name },
             });
             setSession({ access_token: storedToken });
             return true;
@@ -254,33 +266,54 @@ export function AuthProvider({ children }) {
     };
   }, [loadProfile]);
 
-  // Sign in using Supabase Auth (with Railway backend fallback)
-  const login = async (email, password, preloadedAuth = null) => {
+  // Sign in using username -> Supabase Auth (with Railway backend fallback)
+  const login = async (username, password, preloadedAuth = null) => {
     setAuthError(null);
-    const cleanEmail = email.trim().toLowerCase();
+    const check = validateUsername(username);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+    const cleanUsername = check.normalized;
+    const authEmail =
+      preloadedAuth?.auth_email ||
+      (cleanUsername === 'admin' ? 'admin@college.edu' : toInternalAuthEmail(cleanUsername));
 
     // If signInOrRequest already authenticated and loaded the profile, avoid duplicate round-trip
     if (preloadedAuth?.alreadyAuthenticated && preloadedAuth.profile && preloadedAuth.session) {
+      const normalizedProf = {
+        ...preloadedAuth.profile,
+        username: getProfileUsername(preloadedAuth.profile) || cleanUsername,
+        role: String(preloadedAuth.profile.role).toLowerCase(),
+      };
       setSession(preloadedAuth.session);
       setUser(preloadedAuth.user);
-      setProfile({
-        ...preloadedAuth.profile,
-        role: String(preloadedAuth.profile.role).toLowerCase(),
-      });
+      setProfile(normalizedProf);
       if (preloadedAuth.session.access_token) {
         localStorage.setItem('iv_auth_token', preloadedAuth.session.access_token);
-        localStorage.setItem('iv_user', JSON.stringify(preloadedAuth.profile));
+        localStorage.setItem('iv_user', JSON.stringify(normalizedProf));
       }
-      return { user: preloadedAuth.user, profile: preloadedAuth.profile };
+      return { user: preloadedAuth.user, profile: normalizedProf };
     }
 
     // 1. Live Supabase Auth
     if (isSupabaseConfigured && supabase) {
       try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
+        let { data, error } = await supabase.auth.signInWithPassword({
+          email: authEmail,
           password,
         });
+
+        // If admin wasn't migrated with admin@college.edu, also check internal domain
+        if (error && cleanUsername === 'admin' && authEmail === 'admin@college.edu') {
+          const alt = await supabase.auth.signInWithPassword({
+            email: toInternalAuthEmail('admin'),
+            password,
+          });
+          if (!alt.error && alt.data?.user) {
+            data = alt.data;
+            error = null;
+          }
+        }
 
         if (!error && data?.user) {
           const userProfile = await loadProfile(data.user.id, data.user);
@@ -328,7 +361,7 @@ export function AuthProvider({ children }) {
 
     // 2. Try Railway Backend API Authentication
     try {
-      const backendRes = await api.login(cleanEmail, password);
+      const backendRes = await api.login(cleanUsername, password);
       if (backendRes?.token && backendRes?.user) {
         // Hydrate Supabase client if Railway returned a real Supabase session!
         if (isSupabaseConfigured && supabase && backendRes.session?.access_token && backendRes.session?.refresh_token) {
@@ -340,7 +373,8 @@ export function AuthProvider({ children }) {
 
         const loggedUser = {
           ...backendRes.user,
-          full_name: backendRes.user.full_name || backendRes.user.name || 'User',
+          username: getProfileUsername(backendRes.user) || cleanUsername,
+          full_name: backendRes.user.full_name || backendRes.user.name || formatDisplayNameFromUsername(cleanUsername),
           role: String(backendRes.user.role || 'student').toLowerCase(),
           approval_status: backendRes.user.approval_status || 'approved',
           is_active: backendRes.user.is_active !== false,
@@ -370,10 +404,11 @@ export function AuthProvider({ children }) {
     // 3. Offline Dev Mode Fallbacks (ONLY when Supabase isn't configured and explicit dev env password set)
     if (!isSupabaseConfigured) {
       const adminPassword = import.meta.env.VITE_ADMIN_FALLBACK_PASSWORD || '';
-      if (adminPassword && cleanEmail === 'admin@college.edu' && password === adminPassword) {
+      if (adminPassword && cleanUsername === 'admin' && password === adminPassword) {
         const adminProfile = {
           id: 'usr_admin_01',
-          email: 'admin@college.edu',
+          username: 'admin',
+          email: toInternalAuthEmail('admin'),
           full_name: 'Chief Administrator',
           role: 'admin',
           approval_status: 'approved',
@@ -382,8 +417,9 @@ export function AuthProvider({ children }) {
         };
         const adminUser = {
           id: 'usr_admin_01',
-          email: 'admin@college.edu',
-          user_metadata: { full_name: 'Chief Administrator' },
+          username: 'admin',
+          email: adminProfile.email,
+          user_metadata: { username: 'admin', full_name: 'Chief Administrator' },
         };
         setSession({ access_token: 'demo_token_admin', user: adminUser });
         setUser(adminUser);
@@ -394,7 +430,7 @@ export function AuthProvider({ children }) {
       }
 
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      const found = offlineUsers.find((u) => u.email.toLowerCase() === cleanEmail);
+      const found = offlineUsers.find((u) => getProfileUsername(u) === cleanUsername);
 
       if (found) {
         if (found.approval_status === 'pending') {
@@ -409,22 +445,30 @@ export function AuthProvider({ children }) {
           throw new Error('Invalid credentials. Password does not match.');
         }
 
-        const userObj = {
-          id: found.id,
-          email: found.email,
-          user_metadata: { full_name: found.full_name || found.name },
+        const normalizedFound = {
+          ...found,
+          username: getProfileUsername(found) || cleanUsername,
         };
-        setSession({ access_token: `demo_token_${found.id}`, user: userObj });
+        const userObj = {
+          id: normalizedFound.id,
+          username: normalizedFound.username,
+          email: normalizedFound.email,
+          user_metadata: {
+            username: normalizedFound.username,
+            full_name: normalizedFound.full_name || normalizedFound.name,
+          },
+        };
+        setSession({ access_token: `demo_token_${normalizedFound.id}`, user: userObj });
         setUser(userObj);
-        setProfile(found);
-        localStorage.setItem('iv_auth_token', `demo_token_${found.id}`);
-        localStorage.setItem('iv_user', JSON.stringify(found));
-        return { user: userObj, profile: found };
+        setProfile(normalizedFound);
+        localStorage.setItem('iv_auth_token', `demo_token_${normalizedFound.id}`);
+        localStorage.setItem('iv_user', JSON.stringify(normalizedFound));
+        return { user: userObj, profile: normalizedFound };
       }
     }
 
     throw new Error(
-      'Invalid credentials. Please verify your email and password, or contact your administrator.'
+      'Invalid credentials. Please verify your username and password, or contact your administrator.'
     );
   };
 

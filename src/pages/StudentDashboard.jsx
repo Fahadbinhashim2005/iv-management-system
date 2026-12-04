@@ -8,6 +8,7 @@ import { tripConfig } from "../config/tripConfig";
 import { getTripScheduleStatus } from "../utils/tripDates";
 import { loadTripHelplines } from "../utils/helplines";
 import Avatar from "../components/Avatar";
+import { getProfileUsername, formatDisplayNameFromUsername } from "../../shared/username";
 import {
   Bell,
   ClipboardCheck,
@@ -87,7 +88,7 @@ function StudentDashboard() {
   const studentName =
     profile?.full_name ||
     user?.user_metadata?.full_name ||
-    user?.email?.split("@")[0] ||
+    formatDisplayNameFromUsername(getProfileUsername(profile) || getProfileUsername(user)) ||
     "Student";
   const firstName = studentName.split(" ")[0] || "Student";
   const tripSchedule = getTripScheduleStatus(

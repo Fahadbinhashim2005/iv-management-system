@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { transportApi } from "../../features/transport/api/transportApi";
 import { downloadCsvFile } from "../../lib/exportUtils";
+import { getProfileUsername } from "../../../shared/username";
 
 const EMPTY_UNIT_FORM = {
   id: null,
@@ -142,7 +143,7 @@ export default function AdminTransport() {
       return (
         p.full_name.toLowerCase().includes(q) ||
         p.roll_no.toLowerCase().includes(q) ||
-        p.email.toLowerCase().includes(q) ||
+        getProfileUsername(p).includes(q) ||
         p.department.toLowerCase().includes(q) ||
         (a?.train_name || "").toLowerCase().includes(q) ||
         (a?.train_number || "").toLowerCase().includes(q) ||
@@ -801,7 +802,7 @@ export default function AdminTransport() {
                           )}
                         </div>
                         <p className="text-[11px] text-gray-500">
-                          {p.roll_no || p.email}
+                          {p.roll_no || `@${getProfileUsername(p)}`}
                           {p.department ? ` • ${p.department}` : ""}
                         </p>
                       </td>

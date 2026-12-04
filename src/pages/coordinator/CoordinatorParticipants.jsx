@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { api } from "../../services/api";
 import { downloadCsvFile } from "../../lib/exportUtils";
 import Avatar from "../../components/Avatar";
+import { getProfileUsername } from "../../../shared/username";
 import {
   Search,
   Download,
@@ -82,7 +83,7 @@ export default function CoordinatorParticipants() {
       !q ||
       (s.full_name || "").toLowerCase().includes(q) ||
       (s.roll_no || "").toLowerCase().includes(q) ||
-      (s.email || "").toLowerCase().includes(q) ||
+      getProfileUsername(s).includes(q) ||
       (s.phone || "").toLowerCase().includes(q) ||
       (s.guardian_name || "").toLowerCase().includes(q) ||
       (s.department || "").toLowerCase().includes(q);
@@ -114,7 +115,7 @@ export default function CoordinatorParticipants() {
       [
         "Name",
         "Roll No",
-        "Email",
+        "Username",
         "Department",
         "Batch",
         "Semester",
@@ -132,7 +133,7 @@ export default function CoordinatorParticipants() {
       filtered.map((s) => [
         s.full_name || "Student",
         s.roll_no || "",
-        s.email || "",
+        getProfileUsername(s),
         s.department || "",
         s.batch || "",
         s.semester ?? "",
@@ -233,7 +234,7 @@ export default function CoordinatorParticipants() {
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Search name, roll no, email, phone, or guardian..."
+            placeholder="Search name, roll no, username, phone, or guardian..."
             aria-label="Search approved students"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -311,7 +312,7 @@ export default function CoordinatorParticipants() {
                           {s.roll_no || "No Roll"} • {s.batch || "--"}
                           {s.semester ? ` • Sem ${s.semester}` : ""}
                         </p>
-                        <p className="truncate text-[11px] text-gray-400">{s.email}</p>
+                        <p className="truncate text-[11px] font-mono text-gray-400">@{getProfileUsername(s)}</p>
                       </div>
                     </div>
 
@@ -440,7 +441,7 @@ export default function CoordinatorParticipants() {
                               <p className="font-mono text-[11px] text-gray-500">
                                 {s.roll_no || "No Roll"}
                               </p>
-                              <p className="text-[11px] text-gray-400">{s.email}</p>
+                              <p className="text-[11px] font-mono text-gray-400">@{getProfileUsername(s)}</p>
                             </div>
                           </div>
                         </td>
@@ -561,7 +562,7 @@ export default function CoordinatorParticipants() {
                     {selectedStudent.full_name || "Student"}
                   </h3>
                   <p className="truncate font-mono text-xs text-gray-500">
-                    {selectedStudent.roll_no || "No Roll No"} • {selectedStudent.email}
+                    {selectedStudent.roll_no || "No Roll No"} • @{getProfileUsername(selectedStudent)}
                   </p>
                 </div>
               </div>

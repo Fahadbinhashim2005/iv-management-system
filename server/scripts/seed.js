@@ -2,6 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { supabaseAdmin, isSupabaseAdminConfigured } from '../middleware/auth.js';
+import { toInternalAuthEmail } from '../../shared/username.js';
 
 // Seed ONLY the Chief Administrator. Students and coordinators request access from the Login page!
 const ADMIN_INITIAL_PASSWORD = String(process.env.ADMIN_INITIAL_PASSWORD || '').trim();
@@ -10,7 +11,8 @@ const SEED_PEOPLE = [
   {
     role: 'admin',
     full_name: 'Chief Administrator',
-    email: 'admin@college.edu',
+    username: 'admin',
+    email: toInternalAuthEmail('admin'),
     phone: '+91 94471 00001',
     password: ADMIN_INITIAL_PASSWORD,
     details: {},
@@ -55,7 +57,7 @@ async function main() {
   }
 
   console.log('[Seed] Seeding only primary Administrator (Students & Coordinators self-register & request Admin approval)...');
-  const credentialRows = ['role,full_name,email,initial_password'];
+  const credentialRows = ['role,full_name,username,initial_password'];
 
   for (const person of SEED_PEOPLE) {
     const password = person.password;
@@ -65,11 +67,11 @@ async function main() {
       password,
       email_confirm: true,
       app_metadata: { role: person.role },
-      user_metadata: { full_name: person.full_name },
+      user_metadata: { username: person.username, full_name: person.full_name },
     });
 
     if (authErr) {
-      console.error(`[Seed] Notice for ${person.email}:`, authErr.message);
+      console.error(`[Seed] Notice for ${person.username}:`, authErr.message);
       continue;
     }
 
@@ -78,6 +80,7 @@ async function main() {
     // Insert admin profile (pre-approved)
     const { error: pErr } = await supabaseAdmin.from('profiles').insert({
       id: userId,
+      username: person.username,
       email: person.email,
       full_name: person.full_name,
       role: person.role,
@@ -93,8 +96,8 @@ async function main() {
       continue;
     }
 
-    credentialRows.push(`"${person.role}","${person.full_name}","${person.email}","${password}"`);
-    console.log(`[Seed] Created ${person.role}: ${person.email} (Approved & Active)`);
+    credentialRows.push(`"${person.role}","${person.full_name}","${person.username}","${password}"`);
+    console.log(`[Seed] Created ${person.role}: ${person.username} (Approved & Active)`);
   }
 
   const credentialsPath = path.resolve(process.cwd(), 'seed-credentials.csv');

@@ -1,5 +1,6 @@
-import { Mail, IdCard, Camera, Lock, CheckCircle2 } from "lucide-react";
+import { AtSign, IdCard, Camera, Lock, CheckCircle2 } from "lucide-react";
 import Avatar from "../../components/Avatar";
+import { getProfileUsername } from "../../../shared/username";
 
 /**
  * ==============================================================================
@@ -31,7 +32,7 @@ export default function ProfileHeader({
   const studentSem = formData.semester ? `Semester ${formData.semester}` : "Semester 7";
   const studentBatch = formData.batch ? `Batch ${formData.batch}` : "Batch 2023-27";
   const studentRoll = formData.roll_no || profile?.roll_no || "Roll No Pending";
-  const studentEmail = profile?.email || "user@college.edu";
+  const studentUsername = getProfileUsername(profile) || "username";
   const statusBadge = isCoordinator
     ? formData.coordinator_type === "student"
       ? "Student Coordinator"
@@ -95,8 +96,8 @@ export default function ProfileHeader({
             )}
 
             <span className="flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1 ring-1 ring-gray-200">
-              <Mail size={15} className="text-emerald-600" />
-              <span>{studentEmail}</span>
+              <AtSign size={15} className="text-emerald-600" />
+              <span className="font-mono font-semibold">{studentUsername}</span>
               <Lock size={12} className="text-gray-400 ml-0.5" title="Owned by authentication (read-only)" />
             </span>
           </div>

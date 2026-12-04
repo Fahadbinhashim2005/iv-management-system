@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { createAvatar } from "@dicebear/core";
 import * as collection from "@dicebear/collection";
 import { AVATAR_STYLES } from "../lib/avatarStyles";
+import { getProfileUsername } from "../../shared/username";
 
 /**
  * ==============================================================================
@@ -29,8 +30,9 @@ export default function Avatar({ profile, size = "md", className = "", animate =
   const avatarType = profile?.avatar_type || "initial";
   const avatarUrl = profile?.avatar_url;
   const avatarStyle = profile?.avatar_style || "lorelei";
-  const avatarSeed = profile?.avatar_seed || profile?.id || profile?.email || "student";
-  const initialLetter = (profile?.full_name || profile?.name || profile?.email || "S")
+  const username = getProfileUsername(profile);
+  const avatarSeed = profile?.avatar_seed || profile?.id || username || "student";
+  const initialLetter = (profile?.full_name || profile?.name || username || "S")
     .trim()[0]
     .toUpperCase();
 

@@ -7,6 +7,7 @@ import { useAnnouncementAlerts } from "../../features/updates/hooks/useAnnouncem
 import { tripConfig } from "../../config/tripConfig";
 import { getTripScheduleStatus } from "../../utils/tripDates";
 import Avatar from "../../components/Avatar";
+import { getProfileUsername, formatDisplayNameFromUsername } from "../../../shared/username";
 import {
   Users,
   ClipboardCheck,
@@ -45,7 +46,7 @@ export default function CoordinatorDashboard() {
   const staffName =
     profile?.full_name ||
     user?.user_metadata?.full_name ||
-    user?.email?.split("@")[0] ||
+    formatDisplayNameFromUsername(getProfileUsername(profile) || getProfileUsername(user)) ||
     "Coordinator";
   const firstName = staffName.split(" ")[0] || "Coordinator";
 

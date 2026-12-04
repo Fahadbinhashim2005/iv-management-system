@@ -1,5 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import {
+  normalizeUsername,
+  validateUsername,
+  toInternalAuthEmail,
+  formatDisplayNameFromUsername,
+  getProfileUsername,
+} from '../../shared/username';
 
 const RAILWAY_PROD_URL = 'https://iv-management-system-production.up.railway.app/api';
 
@@ -85,16 +92,21 @@ async function request(endpoint, options = {}) {
 
 export const api = {
   // Backend Login Endpoint
-  async login(email, password) {
+  async login(username, password) {
     return await request('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username: normalizeUsername(username), password }),
     });
   },
 
   // Access Request Gateway
-  async signInOrRequest(email, password, role, fullName) {
-    const cleanEmail = email.trim().toLowerCase();
+  async signInOrRequest(username, password, role, fullName) {
+    const check = validateUsername(username);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+    const cleanUsername = check.normalized;
+    const internalEmail = toInternalAuthEmail(cleanUsername);
     const cleanRole = (role || 'student').toLowerCase();
 
     // 1. Direct Supabase Integration (Live Database)
@@ -102,30 +114,57 @@ export const api = {
       try {
         // Step A: Safe pre-login status check via RPC (never leaks PII and never blocked by RLS)
         const { data: rpcStatus, error: rpcErr } = await supabase.rpc('get_account_login_status', {
-          lookup_email: cleanEmail,
+          lookup_username: cleanUsername,
         });
 
         if (!rpcErr && rpcStatus?.exists) {
           if (rpcStatus.approval_status === 'pending') {
-            return { status: 'pending', exists: true, role: rpcStatus.role };
+            return {
+              status: 'pending',
+              exists: true,
+              username: rpcStatus.username || cleanUsername,
+              role: rpcStatus.role,
+            };
           }
           if (rpcStatus.approval_status === 'rejected') {
-            return { status: 'rejected', exists: true, role: rpcStatus.role };
+            return {
+              status: 'rejected',
+              exists: true,
+              username: rpcStatus.username || cleanUsername,
+              role: rpcStatus.role,
+            };
           }
           if (rpcStatus.is_active === false && rpcStatus.role !== 'admin') {
-            return { status: 'inactive', exists: true, role: rpcStatus.role };
+            return {
+              status: 'inactive',
+              exists: true,
+              username: rpcStatus.username || cleanUsername,
+              role: rpcStatus.role,
+            };
           }
-          return { status: rpcStatus.approval_status || 'approved', exists: true, role: rpcStatus.role };
+          return {
+            status: rpcStatus.approval_status || 'approved',
+            exists: true,
+            username: rpcStatus.username || cleanUsername,
+            auth_email: rpcStatus.auth_email || internalEmail,
+            role: rpcStatus.role,
+          };
         }
 
         // Step B: Fallback if RPC isn't installed yet or account wasn't in RPC:
         // NEVER overwrite existing users! Try signing in FIRST so auth.uid() is populated!
         if (cleanRole === 'admin') {
-          return { status: 'approved', exists: true, role: 'admin' };
+          return {
+            status: 'approved',
+            exists: true,
+            username: cleanUsername,
+            auth_email: cleanUsername === 'admin' ? 'admin@college.edu' : internalEmail,
+            role: 'admin',
+          };
         }
 
         const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
+          email: internalEmail,
           password,
         });
 
@@ -144,56 +183,66 @@ export const api = {
           if (profileRole !== 'admin') {
             if (status === 'pending') {
               await supabase.auth.signOut();
-              return { status: 'pending', exists: true, role: profileRole };
+              return { status: 'pending', exists: true, username: cleanUsername, role: profileRole };
             }
             if (status === 'rejected') {
               await supabase.auth.signOut();
-              return { status: 'rejected', exists: true, role: profileRole };
+              return { status: 'rejected', exists: true, username: cleanUsername, role: profileRole };
             }
             if (!isActive) {
               await supabase.auth.signOut();
-              return { status: 'inactive', exists: true, role: profileRole };
+              return { status: 'inactive', exists: true, username: cleanUsername, role: profileRole };
             }
           }
+
+          const normalizedProfile = ownProfile
+            ? { ...ownProfile, username: getProfileUsername(ownProfile) || cleanUsername }
+            : {
+                id: signInData.user.id,
+                username: cleanUsername,
+                email: internalEmail,
+                role: profileRole,
+              };
 
           return {
             status: 'approved',
             exists: true,
+            username: cleanUsername,
+            auth_email: internalEmail,
             role: profileRole,
             alreadyAuthenticated: true,
             session: signInData.session,
             user: signInData.user,
-            profile: ownProfile,
+            profile: normalizedProfile,
           };
         }
 
         // Handle "Email not confirmed" -> let login() resolve via backend
         if (signInErr?.message?.toLowerCase().includes('email not confirmed')) {
-          return { status: 'approved', exists: true, role: cleanRole };
+          return {
+            status: 'approved',
+            exists: true,
+            username: cleanUsername,
+            auth_email: internalEmail,
+            role: cleanRole,
+          };
         }
 
         // Handle user banned by legacy server.js -> pass through to backend / login check
         if (signInErr?.message?.toLowerCase().includes('banned')) {
-          return { status: 'pending', exists: true, role: cleanRole };
+          return { status: 'pending', exists: true, username: cleanUsername, role: cleanRole };
         }
 
         // Step C: Only reach here if signInWithPassword failed ("Invalid login credentials")
         // -> Check if genuinely new signup OR existing user with wrong password
-        const derivedName =
-          fullName?.trim() ||
-          cleanEmail
-            .split('@')[0]
-            .replace(/[._-]+/g, ' ')
-            .split(' ')
-            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-            .join(' ');
+        const derivedName = fullName?.trim() || formatDisplayNameFromUsername(cleanUsername);
 
         const tempClient = createNonPersistingSupabaseClient() || supabase;
         const { data: authData, error: authErr } = await tempClient.auth.signUp({
-          email: cleanEmail,
+          email: internalEmail,
           password,
           options: {
-            data: { full_name: derivedName, role: cleanRole },
+            data: { username: cleanUsername, full_name: derivedName, role: cleanRole },
           },
         });
 
@@ -207,7 +256,7 @@ export const api = {
           return {
             status: 'wrong_password',
             exists: true,
-            error: 'An account with this email already exists, or the password is incorrect.',
+            error: 'An account with this username already exists, or the password is incorrect.',
           };
         }
 
@@ -218,23 +267,32 @@ export const api = {
         const userId = authData?.user?.id;
         if (userId) {
           // Insert pending profile ONLY if not already existing (ignoreDuplicates protects existing approvals!)
-          await tempClient.from('profiles').upsert(
-            {
-              id: userId,
-              email: cleanEmail,
-              full_name: derivedName,
-              role: cleanRole,
-              approval_status: 'pending',
-              is_active: false,
-              must_change_password: false,
-            },
-            { onConflict: 'id', ignoreDuplicates: true }
-          );
+          const pendingRow = {
+            id: userId,
+            username: cleanUsername,
+            email: internalEmail,
+            full_name: derivedName,
+            role: cleanRole,
+            approval_status: 'pending',
+            is_active: false,
+            must_change_password: false,
+          };
+          const { error: upErr } = await tempClient
+            .from('profiles')
+            .upsert(pendingRow, { onConflict: 'id', ignoreDuplicates: true });
+          if (upErr && String(upErr.message || '').includes('username')) {
+            const fallbackRow = { ...pendingRow };
+            delete fallbackRow.username;
+            await tempClient
+              .from('profiles')
+              .upsert(fallbackRow, { onConflict: 'id', ignoreDuplicates: true });
+          }
         }
 
         return {
           success: true,
           status: 'request_created',
+          username: cleanUsername,
           message: 'Access request submitted! Your account has been sent to the Admin for approval.',
         };
       } catch (err) {
@@ -249,7 +307,7 @@ export const api = {
     try {
       return await request('/auth/sign-in-or-request', {
         method: 'POST',
-        body: JSON.stringify({ email, password, role, full_name: fullName }),
+        body: JSON.stringify({ username: cleanUsername, password, role, full_name: fullName }),
       });
     } catch (apiErr) {
       // If Supabase IS configured, never fabricate an offline local request
@@ -259,32 +317,27 @@ export const api = {
 
       // 3. Client-Side Offline Fallback (ONLY when Supabase is not configured at all)
       if (cleanRole === 'admin') {
-        return { status: 'approved', exists: true, role: 'admin' };
+        return { status: 'approved', exists: true, username: cleanUsername, role: 'admin' };
       }
 
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      const existing = offlineUsers.find((u) => u.email.toLowerCase() === cleanEmail);
+      const existing = offlineUsers.find((u) => getProfileUsername(u) === cleanUsername);
 
       if (existing) {
         return {
           status: existing.approval_status || 'approved',
           exists: true,
+          username: cleanUsername,
           role: existing.role,
         };
       }
 
-      const derivedName =
-        fullName?.trim() ||
-        cleanEmail
-          .split('@')[0]
-          .replace(/[._-]+/g, ' ')
-          .split(' ')
-          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-          .join(' ');
+      const derivedName = fullName?.trim() || formatDisplayNameFromUsername(cleanUsername);
 
       const newUser = {
         id: `demo_${Date.now()}`,
-        email: cleanEmail,
+        username: cleanUsername,
+        email: internalEmail,
         password,
         full_name: derivedName,
         role: cleanRole,
@@ -298,6 +351,7 @@ export const api = {
       return {
         success: true,
         status: 'request_created',
+        username: cleanUsername,
         message: 'Access request submitted! Your account has been sent to the Admin for approval.',
       };
     }
@@ -306,10 +360,11 @@ export const api = {
   // Admin Access Request Approvals
   async getAccessRequests(role) {
     if (isSupabaseConfigured && supabase) {
-      const runReqQuery = (includeCoordType) => {
+      const runReqQuery = (includeCoordType, includeUsername) => {
+        const userCol = includeUsername ? 'username, ' : '';
         const cols = includeCoordType
-          ? 'id, email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, semester, is_active, approval_status, created_at'
-          : 'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, created_at';
+          ? `id, ${userCol}email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, semester, is_active, approval_status, created_at`
+          : `id, ${userCol}email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, created_at`;
         let q = supabase
           .from('profiles')
           .select(cols)
@@ -319,14 +374,22 @@ export const api = {
         return q;
       };
 
-      let { data, error } = await runReqQuery(true);
+      let includeCoordType = true;
+      let includeUsername = true;
+      let { data, error } = await runReqQuery(includeCoordType, includeUsername);
       if (error && String(error.message || '').includes('coordinator_type')) {
-        ({ data, error } = await runReqQuery(false));
+        includeCoordType = false;
+        ({ data, error } = await runReqQuery(includeCoordType, includeUsername));
+      }
+      if (error && String(error.message || '').includes('username')) {
+        includeUsername = false;
+        ({ data, error } = await runReqQuery(includeCoordType, includeUsername));
       }
 
       if (!error && Array.isArray(data)) {
-        if (data.length > 0) {
-          return { success: true, count: data.length, requests: data };
+        const normalized = data.map((r) => ({ ...r, username: getProfileUsername(r) }));
+        if (normalized.length > 0) {
+          return { success: true, count: normalized.length, requests: normalized };
         }
       }
 
@@ -335,7 +398,10 @@ export const api = {
         const queryStr = role ? `?role=${encodeURIComponent(role)}` : '';
         const backendRes = await request(`/admin/users/requests${queryStr}`);
         if (backendRes?.requests) {
-          return backendRes;
+          return {
+            ...backendRes,
+            requests: backendRes.requests.map((r) => ({ ...r, username: getProfileUsername(r) })),
+          };
         }
       } catch (e) {
         console.warn('[getAccessRequests Backend fallback note]:', e.message);
@@ -345,7 +411,7 @@ export const api = {
       }
 
       if (error) throw new Error(error.message);
-      return { success: true, count: (data || []).length, requests: data || [] };
+      return { success: true, count: (data || []).length, requests: (data || []).map((r) => ({ ...r, username: getProfileUsername(r) })) };
     }
 
     // Non-Supabase / local dev fallback
@@ -354,7 +420,9 @@ export const api = {
       return await request(`/admin/users/requests${query}`);
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      let pending = offlineUsers.filter((u) => u.approval_status === 'pending');
+      let pending = offlineUsers
+        .filter((u) => u.approval_status === 'pending')
+        .map((u) => ({ ...u, username: getProfileUsername(u) }));
       if (role) {
         pending = pending.filter((u) => u.role?.toLowerCase() === role.toLowerCase());
       }
@@ -362,16 +430,17 @@ export const api = {
     }
   },
 
-  async approveAccessRequest(id, email) {
+  async approveAccessRequest(id, identifier) {
+    const cleanId = normalizeUsername(identifier);
     if (isSupabaseConfigured && supabase) {
       let q = supabase
         .from('profiles')
         .update({ approval_status: 'approved', is_active: true });
 
-      if (email) {
-        q = q.eq('email', email.trim().toLowerCase());
-      } else {
+      if (id) {
         q = q.eq('id', id);
+      } else if (cleanId) {
+        q = q.eq('username', cleanId);
       }
 
       const { data: updatedRows, error: sbErr } = await q.select();
@@ -382,7 +451,7 @@ export const api = {
       try {
         const res = await request(`/admin/users/requests/${id}/approve`, {
           method: 'POST',
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ username: cleanId }),
         });
         backendOk = Boolean(res?.success);
       } catch (e) {
@@ -404,12 +473,12 @@ export const api = {
     try {
       return await request(`/admin/users/requests/${id}/approve`, {
         method: 'POST',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ username: cleanId }),
       });
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
       const found = offlineUsers.find(
-        (u) => u.id === id || (email && u.email?.toLowerCase() === email.toLowerCase())
+        (u) => u.id === id || (cleanId && getProfileUsername(u) === cleanId)
       );
       if (found) {
         found.approval_status = 'approved';
@@ -420,16 +489,17 @@ export const api = {
     }
   },
 
-  async rejectAccessRequest(id, email) {
+  async rejectAccessRequest(id, identifier) {
+    const cleanId = normalizeUsername(identifier);
     if (isSupabaseConfigured && supabase) {
       let q = supabase
         .from('profiles')
         .update({ approval_status: 'rejected', is_active: false });
 
-      if (email) {
-        q = q.eq('email', email.trim().toLowerCase());
-      } else {
+      if (id) {
         q = q.eq('id', id);
+      } else if (cleanId) {
+        q = q.eq('username', cleanId);
       }
 
       const { data: updatedRows, error: sbErr } = await q.select();
@@ -439,7 +509,7 @@ export const api = {
       try {
         const res = await request(`/admin/users/requests/${id}/reject`, {
           method: 'POST',
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ username: cleanId }),
         });
         backendOk = Boolean(res?.success);
       } catch (e) {
@@ -456,11 +526,13 @@ export const api = {
     try {
       return await request(`/admin/users/requests/${id}/reject`, {
         method: 'POST',
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ username: cleanId }),
       });
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      const found = offlineUsers.find((u) => u.id === id);
+      const found = offlineUsers.find(
+        (u) => u.id === id || (cleanId && getProfileUsername(u) === cleanId)
+      );
       if (found) {
         found.approval_status = 'rejected';
         found.is_active = false;
@@ -473,22 +545,31 @@ export const api = {
   // Admin User Directory
   async getAdminUsers(role, status = 'approved') {
     if (isSupabaseConfigured && supabase) {
-      const runUsersQuery = (includeCoordType) => {
+      const runUsersQuery = (includeCoordType, includeUsername) => {
+        const userCol = includeUsername ? 'username, ' : '';
         const cols = includeCoordType
-          ? 'id, email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at'
-          : 'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at';
+          ? `id, ${userCol}email, full_name, role, coordinator_type, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at`
+          : `id, ${userCol}email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, avatar_type, avatar_url, created_at`;
         let q = supabase.from('profiles').select(cols).order('created_at', { ascending: false });
         if (status && status !== 'all') q = q.eq('approval_status', status);
         if (role) q = q.eq('role', role.toLowerCase());
         return q;
       };
 
-      let { data, error } = await runUsersQuery(true);
+      let includeCoordType = true;
+      let includeUsername = true;
+      let { data, error } = await runUsersQuery(includeCoordType, includeUsername);
       if (error && String(error.message || '').includes('coordinator_type')) {
-        ({ data, error } = await runUsersQuery(false));
+        includeCoordType = false;
+        ({ data, error } = await runUsersQuery(includeCoordType, includeUsername));
+      }
+      if (error && String(error.message || '').includes('username')) {
+        includeUsername = false;
+        ({ data, error } = await runUsersQuery(includeCoordType, includeUsername));
       }
       if (!error && Array.isArray(data) && data.length > 0) {
-        return { success: true, count: data.length, users: data };
+        const normalized = data.map((u) => ({ ...u, username: getProfileUsername(u) }));
+        return { success: true, count: normalized.length, users: normalized };
       }
 
       // Try Backend API if browser client was blocked or returned empty
@@ -499,7 +580,10 @@ export const api = {
         const queryString = params.toString() ? `?${params.toString()}` : '';
         const backendRes = await request(`/admin/users${queryString}`);
         if (backendRes?.users) {
-          return backendRes;
+          return {
+            ...backendRes,
+            users: backendRes.users.map((u) => ({ ...u, username: getProfileUsername(u) })),
+          };
         }
       } catch (e) {
         console.warn('[getAdminUsers Backend note]:', e.message);
@@ -509,7 +593,11 @@ export const api = {
       }
 
       if (error) throw new Error(error.message);
-      return { success: true, count: (data || []).length, users: data || [] };
+      return {
+        success: true,
+        count: (data || []).length,
+        users: (data || []).map((u) => ({ ...u, username: getProfileUsername(u) })),
+      };
     }
 
     // Pure offline fallback
@@ -521,7 +609,9 @@ export const api = {
       return await request(`/admin/users${queryString}`);
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      let fallback = offlineUsers.filter((u) => u.approval_status === status);
+      let fallback = offlineUsers
+        .filter((u) => u.approval_status === status)
+        .map((u) => ({ ...u, username: getProfileUsername(u) }));
       if (role) fallback = fallback.filter((u) => u.role?.toLowerCase() === role.toLowerCase());
       return { success: true, count: fallback.length, users: fallback };
     }
@@ -530,11 +620,11 @@ export const api = {
   // Read-only Approved Students directory (for Coordinator & Admin)
   async getApprovedStudents() {
     if (isSupabaseConfigured && supabase) {
-      const runSelect = (includeAllergy) =>
+      const runSelect = (includeAllergy, includeUsername) =>
         supabase
           .from('profiles')
           .select(
-            `id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference${
+            `id, ${includeUsername ? 'username, ' : ''}email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference${
               includeAllergy ? ', food_allergies' : ''
             }, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at`
           )
@@ -542,18 +632,31 @@ export const api = {
           .eq('approval_status', 'approved')
           .order('full_name', { ascending: true });
 
-      let { data: profiles, error: pErr } = await runSelect(true);
+      let includeAllergy = true;
+      let includeUsername = true;
+      let { data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername);
       if (pErr && String(pErr.message || '').includes('food_allergies')) {
-        ({ data: profiles, error: pErr } = await runSelect(false));
+        includeAllergy = false;
+        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername));
+      }
+      if (pErr && String(pErr.message || '').includes('username')) {
+        includeUsername = false;
+        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername));
       }
 
       if (!pErr && Array.isArray(profiles)) {
-        return { success: true, count: profiles.length, students: profiles };
+        const normalized = profiles.map((p) => ({ ...p, username: getProfileUsername(p) }));
+        return { success: true, count: normalized.length, students: normalized };
       }
 
       try {
         const backendRes = await request('/coordinator/students');
-        if (backendRes?.students) return backendRes;
+        if (backendRes?.students) {
+          return {
+            ...backendRes,
+            students: backendRes.students.map((s) => ({ ...s, username: getProfileUsername(s) })),
+          };
+        }
       } catch (e) {
         console.warn('[getApprovedStudents Backend note]:', e.message);
       }
@@ -565,35 +668,44 @@ export const api = {
       return await request('/coordinator/students');
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      const fallback = offlineUsers.filter(
-        (u) =>
-          ['student', 'coordinator'].includes(String(u.role || '').toLowerCase()) &&
-          (u.approval_status || 'approved') === 'approved'
-      );
+      const fallback = offlineUsers
+        .filter(
+          (u) =>
+            ['student', 'coordinator'].includes(String(u.role || '').toLowerCase()) &&
+            (u.approval_status || 'approved') === 'approved'
+        )
+        .map((u) => ({ ...u, username: getProfileUsername(u) }));
       return { success: true, count: fallback.length, students: fallback };
     }
   },
 
   async createAdminUser(userData) {
+    const check = validateUsername(userData.username);
+    if (!check.valid) {
+      throw new Error(check.error);
+    }
+    const username = check.normalized;
+    const email = toInternalAuthEmail(username);
+    const cleanPayload = { ...userData, username };
+
     if (isSupabaseConfigured) {
       // Prefer Backend API first (so service_role can create confirmed auth user cleanly)
       try {
         return await request('/admin/users', {
           method: 'POST',
-          body: JSON.stringify(userData),
+          body: JSON.stringify(cleanPayload),
         });
       } catch (backendErr) {
         // Fallback: Use a NON-PERSISTING Supabase client so Admin's own session is NEVER overwritten!
         const tempClient = createNonPersistingSupabaseClient();
         if (!tempClient || !supabase) throw backendErr;
 
-        const email = userData.email.trim().toLowerCase();
         const details = userData.details || {};
         const { data: authData, error: signUpErr } = await tempClient.auth.signUp({
           email,
           password: userData.password,
           options: {
-            data: { full_name: userData.full_name, role: userData.role },
+            data: { username, full_name: userData.full_name, role: userData.role },
           },
         });
 
@@ -603,6 +715,7 @@ export const api = {
 
         const profileRow = {
           id: userId,
+          username,
           email,
           full_name: userData.full_name,
           role: userData.role,
@@ -625,6 +738,11 @@ export const api = {
           delete rest.coordinator_type;
           ({ error: profErr } = await supabase.from('profiles').upsert(rest));
         }
+        if (profErr && String(profErr.message || '').includes('username')) {
+          const rest = { ...profileRow };
+          delete rest.username;
+          ({ error: profErr } = await supabase.from('profiles').upsert(rest));
+        }
 
         if (profErr) {
           throw new Error(`Created auth user, but profile save failed: ${profErr.message}`, { cause: backendErr });
@@ -632,7 +750,7 @@ export const api = {
 
         return {
           success: true,
-          user: { ...userData, id: userId, initial_password: userData.password },
+          user: { ...cleanPayload, id: userId, username, initial_password: userData.password },
         };
       }
     }
@@ -640,13 +758,14 @@ export const api = {
     try {
       return await request('/admin/users', {
         method: 'POST',
-        body: JSON.stringify(userData),
+        body: JSON.stringify(cleanPayload),
       });
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
       const newUser = {
         id: `demo_${Date.now()}`,
-        ...userData,
+        ...cleanPayload,
+        email,
         approval_status: 'approved',
         is_active: true,
       };
@@ -657,25 +776,31 @@ export const api = {
   },
 
   async bulkCreateAdminUsers(users) {
+    const cleanUsers = (users || []).map((u) => ({
+      ...u,
+      username: normalizeUsername(u.username),
+    }));
+
     if (isSupabaseConfigured) {
       return await request('/admin/users/bulk', {
         method: 'POST',
-        body: JSON.stringify({ users }),
+        body: JSON.stringify({ users: cleanUsers }),
       });
     }
 
     try {
       return await request('/admin/users/bulk', {
         method: 'POST',
-        body: JSON.stringify({ users }),
+        body: JSON.stringify({ users: cleanUsers }),
       });
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
       const added = [];
-      for (const u of users) {
+      for (const u of cleanUsers) {
         const created = {
           id: `demo_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-          email: u.email,
+          username: u.username,
+          email: toInternalAuthEmail(u.username),
           full_name: u.full_name,
           role: u.role || 'student',
           approval_status: 'approved',

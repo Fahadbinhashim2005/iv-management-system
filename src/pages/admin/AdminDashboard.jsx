@@ -23,6 +23,7 @@ import { itineraryApi } from "../../features/itinerary/api/itineraryApi";
 import { attendanceApi } from "../../features/attendance/api/attendanceApi";
 import { tripConfig } from "../../config/tripConfig";
 import { getTripScheduleStatus } from "../../utils/tripDates";
+import { getProfileUsername } from "../../../shared/username";
 import { formatShortDate } from "../../features/itinerary/lib/time";
 
 export default function AdminDashboard() {
@@ -494,7 +495,7 @@ export default function AdminDashboard() {
                 >
                   <div className="min-w-0">
                     <p className="truncate font-bold text-emerald-950">
-                      {coord.full_name || coord.email}
+                      {coord.full_name || getProfileUsername(coord)}
                     </p>
                     <p className="truncate text-[10px] text-gray-500">
                       {coord.department || "Department not set"}

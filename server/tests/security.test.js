@@ -152,7 +152,7 @@ describe('P0/P1 Security & Scalability Hardening', () => {
     }
   });
 
-  it('P1-1: allows 100 distinct student logins from shared NAT IP without 429 while throttling single email', async () => {
+  it('P1-1: allows 100 distinct student logins from shared NAT IP without 429 while throttling single username', async () => {
     const app = createApp({ env: { NODE_ENV: 'production', CORS_ORIGIN: 'https://ivconnect.vercel.app' } });
     const { server, baseUrl } = await startTestServer(app);
     try {
@@ -164,7 +164,7 @@ describe('P0/P1 Security & Scalability Hardening', () => {
               'Content-Type': 'application/json',
               'X-Forwarded-For': '203.0.113.10',
             },
-            body: JSON.stringify({ email: `student${i}@college.edu`, password: 'pass' }),
+            body: JSON.stringify({ username: `student${i}`, password: 'pass' }),
           }).then((r) => r.status)
         )
       );
@@ -182,7 +182,7 @@ describe('P0/P1 Security & Scalability Hardening', () => {
             'Content-Type': 'application/json',
             'X-Forwarded-For': '203.0.113.10',
           },
-          body: JSON.stringify({ email: 'bruteforce@college.edu', password: 'wrong' }),
+          body: JSON.stringify({ username: 'bruteforce', password: 'wrong' }),
         });
         if (res.status === 429) {
           throttled = true;
