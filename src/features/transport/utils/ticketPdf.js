@@ -38,6 +38,7 @@ export async function downloadTransportTicketPdf({
   seatNo = "",
   boardingPoint = "",
   departureTime = "",
+  pnr = "",
   allocationId = "",
 }) {
   const doc = new jsPDF({
@@ -112,7 +113,11 @@ export async function downloadTransportTicketPdf({
   doc.setTextColor(55, 65, 81);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.text(`${isTrain ? "Train No" : "Bus No"}: ${unitNumber || "—"}`, 16, 95);
+  doc.text(
+    `${isTrain ? "Train No" : "Bus No"}: ${unitNumber || "—"}${pnr ? `   •   PNR: ${pnr}` : ""}`,
+    16,
+    95
+  );
 
   // Highlighted Coach & Seat boxes
   const boxY = 104;

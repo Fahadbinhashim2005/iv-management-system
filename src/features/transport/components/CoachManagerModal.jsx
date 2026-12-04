@@ -395,7 +395,7 @@ export default function CoachManagerModal({ unit, open, onClose, onChanged }) {
                     type="text"
                     value={coachClass}
                     onChange={(e) => setCoachClass(e.target.value.toUpperCase())}
-                    placeholder="e.g. SL, 3A, 2A"
+                    placeholder="e.g. 3E, 3A, SL"
                     className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold uppercase"
                   />
                 </div>

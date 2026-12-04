@@ -373,7 +373,13 @@ export function createTransportRouter({
         if (!isValidUuid(userId) || !isValidUuid(seatId)) {
           return res.status(400).json({ ok: false, error: 'Valid userId and seatId are required.' });
         }
-        const saved = await getStore().assignSeat({ userId, seatId, allocatedBy: actorId });
+        const saved = await getStore().assignSeat({
+          userId,
+          seatId,
+          allocatedBy: actorId,
+          pnr: body.pnr ?? null,
+          boardingPoint: body.boardingPoint ?? null,
+        });
         await getStore().logAudit(actorId, 'transport_seat_assigned', { userId, seatId });
         return res.json({ ok: true, data: [saved] });
       }
@@ -523,6 +529,11 @@ export function createTransportRouter({
               coach_id: null,
               seat_id: null,
               berth: null,
+              pnr: raw.pnr ?? body.pnr ? String(raw.pnr ?? body.pnr).trim().slice(0, 30) : null,
+              boarding_point:
+                raw.boardingPoint ?? body.boardingPoint
+                  ? String(raw.boardingPoint ?? body.boardingPoint).trim().slice(0, 200)
+                  : null,
               seat_no: seatNo.slice(0, 40),
               bus_name: null,
               bus_number: null,
@@ -552,6 +563,11 @@ export function createTransportRouter({
               coach_id: null,
               seat_id: null,
               berth: null,
+              pnr: null,
+              boarding_point:
+                raw.boardingPoint ?? body.boardingPoint
+                  ? String(raw.boardingPoint ?? body.boardingPoint).trim().slice(0, 200)
+                  : null,
               bus_no: busNumber.slice(0, 60),
             });
           }

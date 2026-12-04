@@ -35,7 +35,8 @@ export default function MyTransportCard({
 
   const coachNumber = isTrain ? assignment?.coach_number || "" : "";
   const seatNo = assignment?.seat_no || "";
-  const departurePoint = linkedUnit?.departure_point || busConfig?.boardingPoint || "";
+  const pnr = isTrain ? assignment?.pnr || "" : "";
+  const departurePoint = assignment?.boarding_point || linkedUnit?.departure_point || busConfig?.boardingPoint || "";
   const departureTime = linkedUnit?.departure_time || busConfig?.boardingTime || "";
   const boardingPoint = [departurePoint, departureTime].filter(Boolean).join(" • ");
 
@@ -68,6 +69,7 @@ export default function MyTransportCard({
         seatNo,
         boardingPoint: departurePoint,
         departureTime,
+        pnr,
         allocationId: assignment?.seat_id || assignment?.user_id || profile?.id || "",
       });
       toast.success("Ticket PDF downloaded.");
@@ -137,6 +139,11 @@ export default function MyTransportCard({
                   <span>#{unitNumber}</span>
                   <Copy size={11} className="text-gray-500" />
                 </button>
+              )}
+              {pnr && (
+                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-900">
+                  PNR {pnr}
+                </span>
               )}
             </div>
             <h2 className="mt-1.5 text-lg font-extrabold text-emerald-950 sm:text-2xl">

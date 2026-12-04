@@ -78,7 +78,7 @@ export default function StudentTransport() {
   const seatNo = effectiveAssignment?.seat_no || "";
 
   const boardingPoint = [
-    linkedUnit?.departure_point || busConfig?.boardingPoint,
+    effectiveAssignment?.boarding_point || linkedUnit?.departure_point || busConfig?.boardingPoint,
     linkedUnit?.departure_time || busConfig?.boardingTime,
   ]
     .filter(Boolean)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { Bus, TrainFront, X, Loader2, AlertCircle, Settings2 } from "lucide-react";
+import { Bus, TrainFront, X, Loader2, AlertCircle, Settings2, Grid3X3, Edit3 } from "lucide-react";
 import { transportApi } from "../api/transportApi";
 import { isValidCoachLabel, normalizeCoachLabel } from "../../../../shared/transport";
 
@@ -26,12 +26,17 @@ export default function SeatPickerModal({
   const [unitId, setUnitId] = useState(
     initialAssignment?.transport_unit_id || initialUnit?.id || ""
   );
+  const [entryMode, setEntryMode] = useState(
+    initialAssignment && !initialAssignment.seat_id && initialAssignment.coach_number
+      ? "direct"
+      : "grid"
+  );
   const [coachesData, setCoachesData] = useState([]);
   const [coachesLoading, setCoachesLoading] = useState(false);
   const [selectedCoachId, setSelectedCoachId] = useState(initialAssignment?.coach_id || "");
   const [selectedSeatId, setSelectedSeatId] = useState(initialAssignment?.seat_id || "");
 
-  // Manual fallback fields (for open-seating bus or when coaches schema isn't applied yet)
+  // Direct Edit / Manual fields
   const [manualTrainName, setManualTrainName] = useState(
     initialAssignment?.train_name || (initialMode === "train" ? initialUnit?.name || "" : "")
   );
@@ -50,6 +55,8 @@ export default function SeatPickerModal({
       (initialMode === "bus" ? initialUnit?.number || "" : "")
   );
   const [manualSeatNo, setManualSeatNo] = useState(initialAssignment?.seat_no || "");
+  const [pnr, setPnr] = useState(initialAssignment?.pnr || "");
+  const [boardingPoint, setBoardingPoint] = useState(initialAssignment?.boarding_point || "");
 
   const [saving, setSaving] = useState(false);
 
@@ -124,8 +131,14 @@ export default function SeatPickerModal({
   };
 
   const hasStructuredCoaches = Boolean(unitId && coachesSchemaReady && coachesData.length > 0);
+  const useGridPicker = hasStructuredCoaches && entryMode === "grid";
   const trainMissingCoaches = Boolean(
-    mode === "train" && unitId && coachesSchemaReady && !coachesLoading && coachesData.length === 0
+    mode === "train" &&
+      unitId &&
+      coachesSchemaReady &&
+      !coachesLoading &&
+      coachesData.length === 0 &&
+      entryMode === "grid"
   );
   const activeCoach = coachesData.find((c) => c.id === selectedCoachId) || coachesData[0] || null;
 
@@ -133,11 +146,11 @@ export default function SeatPickerModal({
     e.preventDefault();
 
     if (trainMissingCoaches) {
-      toast.error("Add coaches first before assigning seats on this train.");
+      toast.error("Add coaches first, or switch to Direct Edit to enter Coach & Seat manually.");
       return;
     }
 
-    if (hasStructuredCoaches) {
+    if (useGridPicker) {
       if (!selectedSeatId) {
         toast.error("Please select an available seat from the grid.");
         return;
@@ -147,6 +160,8 @@ export default function SeatPickerModal({
         await transportApi.assign({
           userId: participant.id,
           seatId: selectedSeatId,
+          pnr: pnr.trim(),
+          boardingPoint: boardingPoint.trim(),
         });
         toast.success(`Allocated seat for ${participant.full_name}.`);
         onClose();
@@ -159,7 +174,7 @@ export default function SeatPickerModal({
       return;
     }
 
-    // Manual / open-seating bus fallback
+    // Direct Edit / Manual entry
     if (mode === "train") {
       const cleanCoach = normalizeCoachLabel(manualCoachNumber);
       if (!manualTrainName.trim() || !manualTrainNumber.trim() || !cleanCoach || !manualSeatNo.trim()) {
@@ -167,7 +182,7 @@ export default function SeatPickerModal({
         return;
       }
       if (!isValidCoachLabel(cleanCoach)) {
-        toast.error("Coach number must be alphanumeric (e.g. S1, B2, A1).");
+        toast.error("Coach number must be alphanumeric (e.g. M1, B4, S4, WL).");
         return;
       }
     } else if (!manualBusName.trim() || !manualBusNumber.trim()) {
@@ -187,6 +202,8 @@ export default function SeatPickerModal({
         busName: manualBusName.trim(),
         busNumber: manualBusNumber.trim(),
         seatNo: manualSeatNo.trim(),
+        pnr: pnr.trim(),
+        boardingPoint: boardingPoint.trim(),
       });
       toast.success(`Saved ${mode} allocation for ${participant.full_name}.`);
       onClose();
@@ -206,7 +223,7 @@ export default function SeatPickerModal({
       >
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <div>
-            <h3 className="text-lg font-black text-emerald-950">Allocate Transport</h3>
+            <h3 className="text-lg font-black text-emerald-950">Allocate / Edit Transport</h3>
             <p className="text-xs text-gray-500">
               {participant.full_name} ({participant.role})
             </p>
@@ -262,8 +279,38 @@ export default function SeatPickerModal({
           </div>
         )}
 
+        {/* Switch between Seat Map and Direct Edit Coach/Seat */}
+        {unitId && (
+          <div className="flex items-center gap-2 rounded-xl bg-gray-100 p-1">
+            <button
+              type="button"
+              onClick={() => setEntryMode("grid")}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                entryMode === "grid"
+                  ? "bg-white text-emerald-950 shadow-2xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              <Grid3X3 size={13} />
+              <span>Pick from Seat Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEntryMode("direct")}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-bold transition ${
+                entryMode === "direct"
+                  ? "bg-white text-emerald-950 shadow-2xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              <Edit3 size={13} />
+              <span>Direct Edit Coach &amp; Seat</span>
+            </button>
+          </div>
+        )}
+
         {/* Loading coaches */}
-        {unitId && coachesLoading && (
+        {unitId && entryMode === "grid" && coachesLoading && (
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-gray-100 p-6 text-xs text-gray-500">
             <Loader2 size={16} className="animate-spin text-emerald-700" />
             <span>Loading coaches &amp; seat map...</span>
@@ -278,7 +325,7 @@ export default function SeatPickerModal({
               <div>
                 <p className="font-extrabold">Add coaches first.</p>
                 <p className="mt-0.5 text-amber-900">
-                  This train has no coaches configured yet. Add at least one coach (e.g. S1, B2) to pick a seat.
+                  This train has no coaches configured yet. Add coaches or use &ldquo;Direct Edit Coach &amp; Seat&rdquo; above.
                 </p>
               </div>
             </div>
@@ -299,7 +346,7 @@ export default function SeatPickerModal({
         )}
 
         {/* Interactive Coach & Seat Grid */}
-        {hasStructuredCoaches && !coachesLoading && (
+        {useGridPicker && !coachesLoading && (
           <div className="space-y-3">
             {mode === "train" && (
               <div>
@@ -346,7 +393,7 @@ export default function SeatPickerModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5 max-h-60 overflow-y-auto rounded-2xl border border-gray-100 bg-gray-50/70 p-3">
+                <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5 max-h-56 overflow-y-auto rounded-2xl border border-gray-100 bg-gray-50/70 p-3">
                   {activeCoach.seats.map((s) => {
                     const isMine = s.occupant?.userId === participant.id;
                     const isTakenByOther = s.isOccupied && !isMine;
@@ -393,8 +440,8 @@ export default function SeatPickerModal({
           </div>
         )}
 
-        {/* Manual / open-seating fallback */}
-        {!hasStructuredCoaches && !trainMissingCoaches && !coachesLoading && (
+        {/* Direct Edit / Manual entry */}
+        {!useGridPicker && !trainMissingCoaches && !(entryMode === "grid" && coachesLoading) && (
           <>
             {mode === "train" ? (
               <>
@@ -408,7 +455,7 @@ export default function SeatPickerModal({
                       required
                       value={manualTrainName}
                       onChange={(e) => setManualTrainName(e.target.value)}
-                      placeholder="e.g. Kerala Express"
+                      placeholder="e.g. TVCN SGNR EXP"
                       className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
                     />
                   </div>
@@ -421,7 +468,7 @@ export default function SeatPickerModal({
                       required
                       value={manualTrainNumber}
                       onChange={(e) => setManualTrainNumber(e.target.value)}
-                      placeholder="e.g. 12625"
+                      placeholder="e.g. 16312"
                       className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
                     />
                   </div>
@@ -436,7 +483,7 @@ export default function SeatPickerModal({
                       required
                       value={manualCoachNumber}
                       onChange={(e) => setManualCoachNumber(e.target.value.toUpperCase())}
-                      placeholder="e.g. B3 / S5 / A1"
+                      placeholder="e.g. M1 / B4 / S4 / WL"
                       className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-bold uppercase"
                     />
                   </div>
@@ -449,7 +496,7 @@ export default function SeatPickerModal({
                       required
                       value={manualSeatNo}
                       onChange={(e) => setManualSeatNo(e.target.value)}
-                      placeholder="e.g. 42 (LB)"
+                      placeholder="e.g. 27 (UB) or PQWL/1"
                       className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
                     />
                   </div>
@@ -501,6 +548,36 @@ export default function SeatPickerModal({
             )}
           </>
         )}
+
+        {/* Optional per-passenger PNR & Boarding Point */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-gray-100 pt-3">
+          {mode === "train" && (
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                PNR <span className="text-gray-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                value={pnr}
+                onChange={(e) => setPnr(e.target.value)}
+                placeholder="e.g. 4865999286"
+                className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-mono font-semibold"
+              />
+            </div>
+          )}
+          <div className={mode === "train" ? "" : "sm:col-span-2"}>
+            <label className="block text-xs font-bold text-gray-700 mb-1">
+              Boarding Point <span className="text-gray-400 font-normal">(Optional override)</span>
+            </label>
+            <input
+              type="text"
+              value={boardingPoint}
+              onChange={(e) => setBoardingPoint(e.target.value)}
+              placeholder="e.g. KOTTAYAM (KTYM) / ERN 20:20"
+              className="w-full rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-semibold"
+            />
+          </div>
+        </div>
 
         <div className="flex justify-end gap-2 pt-2">
           <button

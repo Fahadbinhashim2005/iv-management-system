@@ -463,6 +463,8 @@ export default function AdminTransport() {
         "Train / Bus Number",
         "Coach No",
         "Seat No",
+        "PNR",
+        "Boarding Point",
         "Phone",
       ],
       filtered.map((p) => {
@@ -478,6 +480,8 @@ export default function AdminTransport() {
           mode === "train" ? a?.train_number || "" : a?.bus_number || a?.bus_no || "",
           mode === "train" ? a?.coach_number || "" : "",
           a?.seat_no || (mode === "bus" ? "Open Seating" : ""),
+          a?.pnr || "",
+          a?.boarding_point || "",
           p.phone || "",
         ];
       })
@@ -943,9 +947,18 @@ export default function AdminTransport() {
                       </td>
                       <td className="p-3.5">
                         {isTrain ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-900">
-                            Coach {a.coach_number} • Seat {a.seat_no}
-                          </span>
+                          <div>
+                            <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-900">
+                              Coach {a.coach_number} • Seat {a.seat_no}
+                            </span>
+                            {(a.pnr || a.boarding_point) && (
+                              <p className="mt-1 text-[10px] text-gray-500">
+                                {a.pnr ? `PNR ${a.pnr}` : ""}
+                                {a.pnr && a.boarding_point ? " • " : ""}
+                                {a.boarding_point || ""}
+                              </p>
+                            )}
+                          </div>
                         ) : isBus ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 font-bold text-blue-900">
                             {a.seat_no ? `Seat ${a.seat_no}` : "Open Seating"}

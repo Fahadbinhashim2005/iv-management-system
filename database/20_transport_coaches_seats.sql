@@ -82,9 +82,11 @@ CREATE POLICY "transport_seats_admin_all"
 
 -- 4. Link public.trip_assignments to structured coach_id & unique seat_id
 ALTER TABLE public.trip_assignments
-  ADD COLUMN IF NOT EXISTS coach_id UUID REFERENCES public.transport_coaches(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS seat_id  UUID REFERENCES public.transport_seats(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS berth    TEXT;
+  ADD COLUMN IF NOT EXISTS coach_id       UUID REFERENCES public.transport_coaches(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS seat_id        UUID REFERENCES public.transport_seats(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS berth          TEXT,
+  ADD COLUMN IF NOT EXISTS pnr            TEXT,
+  ADD COLUMN IF NOT EXISTS boarding_point TEXT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_trip_assignments_unique_seat_id
   ON public.trip_assignments (seat_id)
@@ -155,9 +157,11 @@ $$;
 
 -- 6. RPC: Atomically assign or reassign one user to a specific transport seat
 CREATE OR REPLACE FUNCTION public.assign_transport_seat(
-  p_user_id      UUID,
-  p_seat_id      UUID,
-  p_allocated_by UUID DEFAULT NULL
+  p_user_id        UUID,
+  p_seat_id        UUID,
+  p_allocated_by   UUID DEFAULT NULL,
+  p_pnr            TEXT DEFAULT NULL,
+  p_boarding_point TEXT DEFAULT NULL
 )
 RETURNS public.trip_assignments
 LANGUAGE plpgsql
@@ -217,6 +221,8 @@ BEGIN
     coach_id,
     seat_id,
     berth,
+    pnr,
+    boarding_point,
     bus_name,
     bus_number,
     bus_no,
@@ -232,6 +238,8 @@ BEGIN
     v_seat.coach_id,
     v_seat.seat_id,
     v_seat.berth,
+    NULLIF(trim(coalesce(p_pnr, '')), ''),
+    NULLIF(trim(coalesce(p_boarding_point, '')), ''),
     CASE WHEN v_seat.mode = 'bus' THEN v_seat.unit_name ELSE NULL END,
     CASE WHEN v_seat.mode = 'bus' THEN v_seat.unit_number ELSE NULL END,
     v_seat.unit_number,
@@ -246,6 +254,8 @@ BEGIN
     coach_id          = EXCLUDED.coach_id,
     seat_id           = EXCLUDED.seat_id,
     berth             = EXCLUDED.berth,
+    pnr               = COALESCE(EXCLUDED.pnr, public.trip_assignments.pnr),
+    boarding_point    = COALESCE(EXCLUDED.boarding_point, public.trip_assignments.boarding_point),
     bus_name          = EXCLUDED.bus_name,
     bus_number        = EXCLUDED.bus_number,
     bus_no            = EXCLUDED.bus_no,

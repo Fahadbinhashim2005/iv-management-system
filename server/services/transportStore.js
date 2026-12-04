@@ -645,11 +645,13 @@ export function createSupabaseTransportStore(sb) {
       return { deletedCoach: coach };
     },
 
-    async assignSeat({ userId, seatId, allocatedBy }) {
+    async assignSeat({ userId, seatId, allocatedBy, pnr = null, boardingPoint = null }) {
       const { data, error } = await sb.rpc('assign_transport_seat', {
         p_user_id: userId,
         p_seat_id: seatId,
         p_allocated_by: allocatedBy || null,
+        p_pnr: pnr ? String(pnr).trim().slice(0, 30) : null,
+        p_boarding_point: boardingPoint ? String(boardingPoint).trim().slice(0, 200) : null,
       });
 
       if (error) {
@@ -747,6 +749,8 @@ export function createSupabaseTransportStore(sb) {
           coach_id: null,
           seat_id: null,
           berth: null,
+          pnr: null,
+          boarding_point: null,
           bus_name: null,
           bus_number: null,
           bus_no: null,
@@ -1149,7 +1153,7 @@ export function createMemoryTransportStore(initialProfiles = []) {
       return { deletedCoach: coach };
     },
 
-    async assignSeat({ userId, seatId }) {
+    async assignSeat({ userId, seatId, pnr = null, boardingPoint = null }) {
       const seat = seats.get(seatId);
       if (!seat) throw makeError(400, 'Seat not found.');
       const coach = coaches.get(seat.coach_id);
@@ -1159,6 +1163,7 @@ export function createMemoryTransportStore(initialProfiles = []) {
           throw makeError(409, 'Seat already taken');
         }
       }
+      const existing = assignments.get(userId);
       const row = {
         user_id: userId,
         transport_unit_id: unit.id,
@@ -1169,6 +1174,11 @@ export function createMemoryTransportStore(initialProfiles = []) {
         coach_id: coach.id,
         seat_id: seat.id,
         berth: seat.berth,
+        pnr: pnr !== null ? (String(pnr).trim() || null) : (existing?.pnr || null),
+        boarding_point:
+          boardingPoint !== null
+            ? (String(boardingPoint).trim() || null)
+            : (existing?.boarding_point || null),
         bus_name: unit.mode === 'bus' ? unit.name : null,
         bus_number: unit.mode === 'bus' ? unit.number : null,
         bus_no: unit.number,
