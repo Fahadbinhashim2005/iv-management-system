@@ -87,6 +87,14 @@ export function createSupabaseTransportStore(sb) {
           .maybeSingle();
         if (myErr) throw myErr;
 
+        const publishedUnits = units.filter((u) => u.is_published === true);
+        const publishedUnitIds = new Set(publishedUnits.map((u) => u.id));
+        const visibleAssignment =
+          myAssignment &&
+          (!myAssignment.transport_unit_id || publishedUnitIds.has(myAssignment.transport_unit_id))
+            ? myAssignment
+            : null;
+
         const coachesByUnit = new Map();
         for (const c of coaches) {
           if (!coachesByUnit.has(c.unit_id)) coachesByUnit.set(c.unit_id, []);
@@ -95,12 +103,12 @@ export function createSupabaseTransportStore(sb) {
 
         return {
           coachesSchemaReady,
-          units: units.map((u) => {
+          units: publishedUnits.map((u) => {
             const unitCoaches = coachesByUnit.get(u.id) || [];
             const totalSeats = unitCoaches.reduce((sum, c) => sum + (Number(c.seat_count) || 0), 0);
             return { ...u, coaches: unitCoaches, totalSeats };
           }),
-          myAssignment: myAssignment || null,
+          myAssignment: visibleAssignment,
           participants: [],
         };
       }
@@ -838,16 +846,23 @@ export function createMemoryTransportStore(initialProfiles = []) {
       const coachList = Array.from(coaches.values());
 
       if (!isStaff) {
+        const publishedUnits = unitList.filter((u) => u.is_published === true);
+        const publishedIds = new Set(publishedUnits.map((u) => u.id));
+        const rawAssign = assignments.get(user.id) || null;
+        const visibleAssign =
+          rawAssign && (!rawAssign.transport_unit_id || publishedIds.has(rawAssign.transport_unit_id))
+            ? rawAssign
+            : null;
         return {
           coachesSchemaReady: true,
-          units: unitList.map((u) => {
+          units: publishedUnits.map((u) => {
             const unitCoaches = coachList
               .filter((c) => c.unit_id === u.id)
               .sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label));
             const totalSeats = unitCoaches.reduce((s, c) => s + c.seat_count, 0);
             return { ...u, coaches: unitCoaches, totalSeats };
           }),
-          myAssignment: assignments.get(user.id) || null,
+          myAssignment: visibleAssign,
           participants: [],
         };
       }
@@ -904,6 +919,7 @@ export function createMemoryTransportStore(initialProfiles = []) {
         departure_point: departurePoint,
         departure_time: departureTime,
         tracking_url: trackingUrl,
+        is_published: false,
         notes,
         created_by: createdBy,
         created_at: new Date().toISOString(),

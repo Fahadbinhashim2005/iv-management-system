@@ -18,6 +18,8 @@ import {
   Settings2,
   ExternalLink,
   Sparkles,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { transportApi } from "../../features/transport/api/transportApi";
 import { downloadCsvFile } from "../../lib/exportUtils";
@@ -168,39 +170,75 @@ export default function AdminTransport() {
     setUnitModalOpen(true);
   };
 
-  const applyTamilnaduPreset = () => {
-    setUnitForm((f) => ({
-      ...f,
-      mode: "train",
+  const TRAIN_PRESETS = {
+    "16312": {
+      name: "TVCN SGNR EXP",
+      number: "16312",
+      departurePoint: "KOTTAYAM (KTYM)",
+      departureTime: "18:35 05-Dec-2026",
+      coaches: [
+        { label: "M1", coachClass: "3E", seatSpec: "1-6, 17-24, 27, 30-32, 57-62", seatCount: "24", useBerths: true },
+        { label: "B2", coachClass: "3A", seatSpec: "5-6, 53, 56", seatCount: "4", useBerths: true },
+        { label: "B3", coachClass: "3A", seatSpec: "64", seatCount: "1", useBerths: true },
+        { label: "B4", coachClass: "3A", seatSpec: "1-6, 12, 16, 24, 26-27, 29-30, 32, 48, 54, 56, 63-64", seatCount: "19", useBerths: true },
+        { label: "S4", coachClass: "SL", seatSpec: "6, 47-48, 52, 78, 80", seatCount: "6", useBerths: true },
+      ],
+    },
+    "12622": {
       name: "TAMILNADU SF EXP",
       number: "12622",
       departurePoint: "NEW DELHI (NDLS)",
       departureTime: "21:05 11-Dec-2026",
       coaches: [
-        {
-          label: "B2",
-          coachClass: "3A",
-          seatSpec: "17-22, 25-30",
-          seatCount: "12",
-          useBerths: true,
-        },
-        {
-          label: "B4",
-          coachClass: "3A",
-          seatSpec: "28-30, 32, 56, 58-62, 64-70, 72",
-          seatCount: "18",
-          useBerths: true,
-        },
-        {
-          label: "B5",
-          coachClass: "3A",
-          seatSpec: "34-38, 40, 42-46, 48-56, 65-70",
-          seatCount: "26",
-          useBerths: true,
-        },
+        { label: "B2", coachClass: "3A", seatSpec: "17-22, 25-30", seatCount: "12", useBerths: true },
+        { label: "B4", coachClass: "3A", seatSpec: "28-30, 32, 56, 58-62, 64-70, 72", seatCount: "18", useBerths: true },
+        { label: "B5", coachClass: "3A", seatSpec: "34-38, 40, 42-46, 48-56, 65-70", seatCount: "26", useBerths: true },
       ],
+    },
+    "22637": {
+      name: "WESTCOAST SF EXP",
+      number: "22637",
+      departurePoint: "MGR CHENNAI CTL (MAS)",
+      departureTime: "13:25 13-Dec-2026",
+      coaches: [
+        { label: "S1", coachClass: "SL", seatSpec: "1-6, 9-14, 17-22, 25-30, 34, 36-37, 66-70, 72-78", seatCount: "39", useBerths: true },
+        { label: "S2", coachClass: "SL", seatSpec: "1-3, 6-8, 25-30, 33-38", seatCount: "18", useBerths: true },
+      ],
+    },
+  };
+
+  const applyTrainPreset = (code) => {
+    const preset = TRAIN_PRESETS[code];
+    if (!preset) return;
+    setUnitForm((f) => ({
+      ...f,
+      mode: "train",
+      name: preset.name,
+      number: preset.number,
+      departurePoint: preset.departurePoint,
+      departureTime: preset.departureTime,
+      coaches: preset.coaches.map((c) => ({ ...c })),
     }));
-    toast.success("Loaded 12622 Tamilnadu SF Exp with 56 exact booked seats (B2, B4, B5).");
+    const total = preset.coaches.reduce((s, c) => s + Number(c.seatCount || 0), 0);
+    toast.success(`Loaded ${preset.number} ${preset.name} (${total} booked seats).`);
+  };
+
+  const handleTogglePublish = async (u) => {
+    try {
+      setSaving(true);
+      const nextState = !u.is_published;
+      await transportApi.updateUnit(u.id, { isPublished: nextState });
+      toast.success(
+        nextState
+          ? `Published "${u.name}" — now visible to students.`
+          : `Unpublished "${u.name}" — hidden from students.`
+      );
+      await loadOverview(true);
+    } catch (err) {
+      toast.error(err?.message || "Failed to update publish status.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const openEditUnit = (u) => {
@@ -682,13 +720,24 @@ export default function AdminTransport() {
                         {isTrain ? <TrainFront size={18} /> : <Bus size={18} />}
                       </div>
                       <div className="min-w-0">
-                        <span
-                          className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
-                            isTrain ? "bg-indigo-100 text-indigo-800" : "bg-blue-100 text-blue-800"
-                          }`}
-                        >
-                          {isTrain ? "Train" : "Bus"} • {u.number}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
+                              isTrain ? "bg-indigo-100 text-indigo-800" : "bg-blue-100 text-blue-800"
+                            }`}
+                          >
+                            {isTrain ? "Train" : "Bus"} • {u.number}
+                          </span>
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
+                              u.is_published
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {u.is_published ? "Published" : "Draft"}
+                          </span>
+                        </div>
                         <h3 className="mt-1 truncate text-sm font-extrabold text-emerald-950">
                           {u.name}
                         </h3>
@@ -715,6 +764,25 @@ export default function AdminTransport() {
                     </button>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleTogglePublish(u)}
+                        title={
+                          u.is_published
+                            ? "Unpublish (hide from students)"
+                            : "Publish (make visible to students)"
+                        }
+                        aria-label={u.is_published ? `Unpublish ${u.name}` : `Publish ${u.name}`}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition ${
+                          u.is_published
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                            : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                        }`}
+                      >
+                        {u.is_published ? <EyeOff size={12} /> : <Eye size={12} />}
+                        <span>{u.is_published ? "Unpublish" : "Publish"}</span>
+                      </button>
                       {isTrain && coachesSchemaReady && (
                         <button
                           type="button"
@@ -1169,23 +1237,41 @@ export default function AdminTransport() {
             </div>
 
             {!unitForm.id && unitForm.mode === "train" && coachesSchemaReady && (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
                 <div>
                   <p className="text-[11px] font-extrabold text-emerald-950">
-                    Next Train Ticket Preset
+                    Load Booked Seats From Tickets
                   </p>
                   <p className="text-[10px] text-emerald-800">
-                    Pre-fill 12622 Tamilnadu SF Exp with only the 56 booked seats (B2, B4, B5).
+                    Pre-fill train details and only the exact booked seats from your IRCTC PDFs.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={applyTamilnaduPreset}
-                  className="inline-flex items-center gap-1 rounded-xl bg-emerald-800 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
-                >
-                  <Sparkles size={12} />
-                  <span>Load 12622 Seats</span>
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => applyTrainPreset("16312")}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                  >
+                    <Sparkles size={11} />
+                    <span>16312 TVCN SGNR (54 seats)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyTrainPreset("12622")}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                  >
+                    <Sparkles size={11} />
+                    <span>12622 Tamilnadu (56 seats)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyTrainPreset("22637")}
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-900"
+                  >
+                    <Sparkles size={11} />
+                    <span>22637 Westcoast (57 seats)</span>
+                  </button>
+                </div>
               </div>
             )}
 

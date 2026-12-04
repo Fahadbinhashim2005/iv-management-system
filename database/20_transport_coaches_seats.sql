@@ -15,9 +15,10 @@
 -- Safe and idempotent to run in Supabase SQL Editor.
 -- ==============================================================================
 
--- 1. Extend public.transport_units with tracking_url
+-- 1. Extend public.transport_units with tracking_url and is_published
 ALTER TABLE public.transport_units
-  ADD COLUMN IF NOT EXISTS tracking_url TEXT;
+  ADD COLUMN IF NOT EXISTS tracking_url TEXT,
+  ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- 2. Coaches per transport unit
 CREATE TABLE IF NOT EXISTS public.transport_coaches (

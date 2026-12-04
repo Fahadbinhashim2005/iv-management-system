@@ -293,6 +293,25 @@ describe('Transport Allocation API', () => {
       assert.equal(autoRes.json.data[0].seat_no, '17 (LB)');
       assert.equal(autoRes.json.data[1].coach_number, 'B2');
       assert.equal(autoRes.json.data[1].seat_no, '18 (MB)');
+
+      // Unpublished unit hides allocation from student
+      const stuHidden = await api(base, '/api/transport/overview', { userId: STU_1 });
+      assert.equal(stuHidden.status, 200);
+      assert.equal(stuHidden.json.data.units.length, 0);
+      assert.equal(stuHidden.json.data.myAssignment, null);
+
+      // Admin publishes unit -> student sees their allocation
+      const pub = await api(base, `/api/transport/units/${unitId}`, {
+        method: 'PATCH',
+        body: { isPublished: true },
+      });
+      assert.equal(pub.status, 200);
+      assert.equal(pub.json.data.is_published, true);
+
+      const stuVisible = await api(base, '/api/transport/overview', { userId: STU_1 });
+      assert.equal(stuVisible.status, 200);
+      assert.equal(stuVisible.json.data.units.length, 1);
+      assert.equal(stuVisible.json.data.myAssignment.seat_no, '17 (LB)');
     });
   });
 });

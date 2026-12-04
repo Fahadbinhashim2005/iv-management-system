@@ -1,17 +1,13 @@
-import { useState } from "react";
 import toast from "react-hot-toast";
-import { Bus, TrainFront, Copy, MapPin, Download, Navigation, Loader2 } from "lucide-react";
+import { Bus, TrainFront, Copy, MapPin, Navigation } from "lucide-react";
 import { validateTrackingUrl } from "../../../../shared/transport";
-import { downloadTransportTicketPdf } from "../utils/ticketPdf";
 
 export default function MyTransportCard({
   assignment,
   linkedUnit = null,
-  profile = null,
   busConfig = null,
   compact = false,
 }) {
-  const [downloading, setDownloading] = useState(false);
 
   const mode =
     assignment?.transport_mode ||
@@ -51,32 +47,6 @@ export default function MyTransportCard({
       toast.success(`${isTrain ? "Train" : "Bus"} number ${unitNumber} copied.`);
     } catch {
       toast.error("Could not copy automatically.");
-    }
-  };
-
-  const handleDownloadTicket = async () => {
-    if (!hasAssignment || downloading) return;
-    try {
-      setDownloading(true);
-      await downloadTransportTicketPdf({
-        passengerName: profile?.full_name || "Participant",
-        role: profile?.role || "student",
-        rollNo: profile?.roll_no || "",
-        mode,
-        unitName,
-        unitNumber,
-        coachNumber,
-        seatNo,
-        boardingPoint: departurePoint,
-        departureTime,
-        pnr,
-        allocationId: assignment?.seat_id || assignment?.user_id || profile?.id || "",
-      });
-      toast.success("Ticket PDF downloaded.");
-    } catch (err) {
-      toast.error(err?.message || "Failed to generate ticket PDF.");
-    } finally {
-      setDownloading(false);
     }
   };
 
@@ -179,19 +149,9 @@ export default function MyTransportCard({
         </div>
       </div>
 
-      {/* Actions: Download Ticket + Track Train */}
-      <div className="flex flex-wrap items-center gap-2.5 border-t border-gray-100 pt-4">
-        <button
-          type="button"
-          onClick={handleDownloadTicket}
-          disabled={downloading}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-900 disabled:opacity-60"
-        >
-          {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          <span>{downloading ? "Generating Ticket..." : "Download Ticket (PDF)"}</span>
-        </button>
-
-        {isTrain && (
+      {/* Actions: Track Train */}
+      {isTrain && (
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-gray-100 pt-4">
           <button
             type="button"
             onClick={handleTrackTrain}
@@ -205,8 +165,8 @@ export default function MyTransportCard({
             <Navigation size={14} />
             <span>{hasValidTracking ? "Track Train" : "Tracking link not added yet"}</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

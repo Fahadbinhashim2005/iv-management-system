@@ -95,7 +95,36 @@ export function useProfile() {
           .eq("user_id", user.id)
           .maybeSingle();
 
-        if (!tErr) loadedAssignment = tData;
+        if (!tErr && tData) {
+          if (
+            String(pData?.role || "").toLowerCase() === "student" &&
+            tData.transport_unit_id
+          ) {
+            const { data: unitRow } = await supabase
+              .from("transport_units")
+              .select("is_published")
+              .eq("id", tData.transport_unit_id)
+              .maybeSingle();
+            if (unitRow && unitRow.is_published === false) {
+              loadedAssignment = {
+                ...tData,
+                transport_unit_id: null,
+                transport_mode: null,
+                train_name: null,
+                train_number: null,
+                coach_number: null,
+                bus_name: null,
+                bus_number: null,
+                bus_no: null,
+                seat_no: null,
+              };
+            } else {
+              loadedAssignment = tData;
+            }
+          } else {
+            loadedAssignment = tData;
+          }
+        }
       }
 
       // 2. Fallback to authProfile or LocalStorage for offline resilience

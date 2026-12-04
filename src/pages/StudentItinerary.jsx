@@ -68,7 +68,7 @@ export default function StudentItinerary() {
             className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-900/70 px-3 py-1.5 text-xs font-bold text-emerald-100 hover:bg-emerald-800 transition"
           >
             <Ticket size={13} />
-            <span>My Transport &amp; Ticket</span>
+            <span>My Transport</span>
           </Link>
         </div>
       }

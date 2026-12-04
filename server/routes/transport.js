@@ -193,7 +193,7 @@ export function createTransportRouter({
         return res.status(400).json({ ok: false, error: 'Invalid transport unit id.' });
       }
 
-      const { name, number, departurePoint, departureTime, trackingUrl, notes } = req.body || {};
+      const { name, number, departurePoint, departureTime, trackingUrl, isPublished, notes } = req.body || {};
       const updates = {};
 
       if (name !== undefined) {
@@ -228,6 +228,9 @@ export function createTransportRouter({
           return res.status(400).json({ ok: false, error: trackingCheck.error });
         }
         updates.tracking_url = trackingCheck.value;
+      }
+      if (isPublished !== undefined) {
+        updates.is_published = Boolean(isPublished);
       }
       if (notes !== undefined) {
         updates.notes =
