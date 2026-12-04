@@ -48,6 +48,7 @@ export default function HeroStage({
   isRealtimeLive = false,
   scrollProgress = 0,
   reducedMotion = false,
+  topRightAction = null,
   onBack,
   onViewPlan,
 }) {
@@ -58,16 +59,12 @@ export default function HeroStage({
     ? `DAY ${day?.day_number ?? 1} · LIVE NOW`
     : `DAY ${day?.day_number ?? 1}${dateLabel ? ` · ${dateLabel}` : ""}`;
 
-  const parallaxY = reducedMotion ? 0 : Math.round(scrollProgress * 12);
-  const isCompact = reducedMotion || scrollProgress > 0.55;
+  const parallaxY = reducedMotion ? 0 : Math.round(scrollProgress * 8);
 
   return (
     <section
       aria-label={`Day ${day?.day_number ?? 1} overview`}
-      className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#065F46] via-[#064e3b] to-[#022c22] text-white"
-      style={{
-        minHeight: reducedMotion ? "38dvh" : `${Math.round(78 - scrollProgress * 40)}dvh`,
-      }}
+      className="relative flex min-h-[430px] sm:min-h-[480px] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#065F46] via-[#064e3b] to-[#022c22] text-white"
     >
       {/* Background image or branded gradient */}
       {media && heroUrl ? (
@@ -95,7 +92,7 @@ export default function HeroStage({
               transform: reducedMotion ? "none" : `translateY(${parallaxY}%) scale(1.06)`,
             }}
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/15 to-[#022018]/92" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#022018]/60 via-[#022018]/45 to-[#022018]/95" />
         </div>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center opacity-15 pointer-events-none">
@@ -103,91 +100,65 @@ export default function HeroStage({
         </div>
       )}
 
-      {/* Compact Top Bar (always shows back arrow, place name on scroll, and Live chip) */}
-      <div className="relative z-20 flex items-center justify-between gap-3 px-4 pt-3 sm:px-6">
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* Floating Left/Right Top Controls (never overlap the centered white notch) */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 px-3 pt-3 sm:px-6">
+        <div className="pointer-events-auto">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
               aria-label="Go back"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#065F46]/85 text-white backdrop-blur-md transition hover:bg-[#065F46]"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-[#022018]/70 text-white ring-1 ring-white/20 backdrop-blur-md transition hover:bg-[#065F46]"
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={17} />
             </button>
           )}
-          <span
-            className="truncate text-sm font-bold text-white drop-shadow"
-            style={{ opacity: isCompact ? 1 : Math.min(1, scrollProgress * 1.6) }}
-          >
-            {day?.title || itinerary?.title}
-          </span>
         </div>
 
-        {(busLiveStatus === "live" || busLiveStatus === "stale" || isRealtimeLive) ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#065F46]/90 px-3 py-1.5 text-[11px] font-extrabold text-white ring-1 ring-white/25 backdrop-blur-md">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                busLiveStatus === "stale"
-                  ? "bg-gray-300"
-                  : "bg-[#10B981] motion-safe:animate-pulse"
-              }`}
-            />
-            <Radio size={12} className="text-emerald-300" />
-            <span>
-              {busLiveStatus === "live"
-                ? "Live"
-                : busLiveStatus === "stale"
-                ? "Bus Stale"
-                : "Live"}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          {topRightAction}
+          {(busLiveStatus === "live" || busLiveStatus === "stale" || isRealtimeLive) ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#022018]/75 px-2.5 py-1.5 text-[11px] font-extrabold text-white ring-1 ring-white/25 backdrop-blur-md">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  busLiveStatus === "stale"
+                    ? "bg-gray-300"
+                    : "bg-[#10B981] motion-safe:animate-pulse"
+                }`}
+              />
+              <Radio size={11} className="text-emerald-300" />
+              <span>{busLiveStatus === "stale" ? "Stale" : "Live"}</span>
             </span>
-          </span>
-        ) : hasBusRow && busLiveStatus === "offline" ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/50 px-3 py-1.5 text-[11px] font-bold text-gray-200 ring-1 ring-white/20 backdrop-blur-md">
-            Bus location unavailable
-          </span>
-        ) : null}
+          ) : hasBusRow && busLiveStatus === "offline" ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1.5 text-[10px] font-bold text-gray-200 ring-1 ring-white/20 backdrop-blur-md">
+              Bus offline
+            </span>
+          ) : null}
+        </div>
       </div>
 
-      {/* Top Notch + Condensed Title (fades into compact view as user scrolls) */}
-      {!isCompact && (
-        <div
-          className="relative z-10 -mt-10 flex flex-col items-center justify-center pb-4"
-          style={{
-            opacity: Math.max(0, 1 - scrollProgress * 1.4),
-            transform: `translateY(${Math.round(-scrollProgress * 14)}px)`,
-          }}
-        >
-          <NotchTitle
-            eyebrow={eyebrow}
-            title={day?.title || `Day ${day?.day_number ?? 1}`}
-            isToday={isToday}
-          />
-          {day?.subtitle && (
-            <p className="mt-1.5 max-w-md px-6 text-center text-xs sm:text-sm font-medium text-white/90 drop-shadow">
-              {day.subtitle}
-            </p>
-          )}
-        </div>
-      )}
+      {/* Centered White Crest Notch + Day Title (flush to top, zero negative-margin collision) */}
+      <div className="relative z-10 flex flex-col items-center justify-center pb-2">
+        <NotchTitle
+          eyebrow={eyebrow}
+          title={day?.title || `Day ${day?.day_number ?? 1}`}
+          isToday={isToday}
+        />
+        {day?.subtitle && (
+          <p className="mt-1.5 max-w-md px-5 text-center text-xs sm:text-sm font-medium text-white/95 drop-shadow">
+            {day.subtitle}
+          </p>
+        )}
+      </div>
 
-      {/* Bottom Hero Panel (Canva page 1) */}
-      {!reducedMotion && scrollProgress < 0.75 && (
-        <div
-          style={{
-            opacity: Math.max(0, 1 - scrollProgress * 1.6),
-            transform: `translateY(${Math.round(scrollProgress * 16)}px)`,
-          }}
-        >
-          <HeroPanel
-            itineraryTitle={itinerary?.title}
-            itinerarySubtitle={itinerary?.subtitle}
-            dayTitle={day?.title}
-            nextStop={nextStop}
-            onViewPlan={onViewPlan}
-          />
-        </div>
-      )}
+      {/* Bottom Hero Panel */}
+      <HeroPanel
+        itineraryTitle={itinerary?.title}
+        itinerarySubtitle={itinerary?.subtitle}
+        dayTitle={day?.title}
+        nextStop={nextStop}
+        onViewPlan={onViewPlan}
+      />
     </section>
   );
 }

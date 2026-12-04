@@ -61,16 +61,14 @@ export default function StudentItinerary() {
       busStatus={busStatus}
       busAgeSeconds={busAgeSeconds}
       BusOverlayComponent={BusMarker}
-      topSlot={
-        <div className="flex justify-end">
-          <Link
-            to="/student/transport"
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-900/70 px-3 py-1.5 text-xs font-bold text-emerald-100 hover:bg-emerald-800 transition"
-          >
-            <Ticket size={13} />
-            <span>My Transport</span>
-          </Link>
-        </div>
+      topRightAction={
+        <Link
+          to="/student/transport"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#022018]/75 px-3 py-1.5 text-[11px] font-bold text-emerald-100 ring-1 ring-white/25 backdrop-blur-md hover:bg-[#065F46] transition"
+        >
+          <Ticket size={12} />
+          <span>My Transport</span>
+        </Link>
       }
       showStaffNote={false}
       emptyMessage="Itinerary not published yet"

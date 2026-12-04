@@ -31,7 +31,8 @@ export default function DaySlider({
     <div
       role="tablist"
       aria-label="Trip days"
-      className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 py-3 scroll-px-4"
+      data-no-swipe="true"
+      className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 py-2.5 scroll-px-4"
     >
       {days.map((day, idx) => {
         const isSelected = idx === selectedIndex;

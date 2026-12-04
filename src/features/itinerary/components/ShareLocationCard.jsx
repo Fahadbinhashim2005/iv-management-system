@@ -20,38 +20,38 @@ export default function ShareLocationCard({ itineraryId }) {
   const secsAgo = lastSentAt ? Math.max(0, Math.round((nowMs - lastSentAt) / 1000)) : null;
 
   return (
-    <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm text-xs space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+    <div className="rounded-2xl border border-emerald-200 bg-white px-3.5 py-2.5 shadow-sm text-xs space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
               sharing ? "bg-[#065F46] text-white" : "bg-emerald-50 text-emerald-800"
             }`}
           >
-            <Radio size={18} className={sharing ? "motion-safe:animate-pulse" : ""} />
+            <Radio size={16} className={sharing ? "motion-safe:animate-pulse" : ""} />
           </div>
-          <div>
-            <p className="font-extrabold text-emerald-950 text-sm">
+          <div className="min-w-0">
+            <p className="font-extrabold text-emerald-950 text-xs sm:text-sm leading-tight">
               Share bus location
             </p>
-            <p className="text-[11px] text-gray-600">
+            <p className="text-[11px] text-gray-600 truncate">
               {sharing
-                ? `Sharing${secsAgo !== null ? ` · last sent ${secsAgo}s ago` : " · acquiring GPS"}${
+                ? `Sharing${secsAgo !== null ? ` · ${secsAgo}s ago` : " · acquiring GPS"}${
                     accuracyM !== null ? ` · ±${accuracyM} m` : ""
                   }`
-                : "Your phone's location will be visible to all trip participants while this is on."}
+                : "Broadcast live bus GPS to participants"}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {configuredBuses.length > 0 ? (
             <select
               aria-label="Select bus"
               disabled={sharing}
               value={busId}
               onChange={(e) => setBusId(e.target.value)}
-              className="rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-xs font-bold text-gray-900 disabled:opacity-60"
+              className="rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-bold text-gray-900 disabled:opacity-60"
             >
               {configuredBuses.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -67,14 +67,14 @@ export default function ShareLocationCard({ itineraryId }) {
               value={busId}
               onChange={(e) => setBusId(e.target.value)}
               placeholder="BUS-01"
-              className="w-24 rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-2 text-xs font-bold text-gray-900 disabled:opacity-60"
+              className="w-20 rounded-xl border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-bold text-gray-900 disabled:opacity-60"
             />
           )}
 
           <button
             type="button"
             onClick={sharing ? stopSharing : startSharing}
-            className={`min-h-[42px] rounded-full px-4 py-2 text-xs font-extrabold text-white shadow-xs transition ${
+            className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs transition ${
               sharing
                 ? "bg-red-600 hover:bg-red-700"
                 : "bg-[#10B981] hover:bg-emerald-700"
@@ -86,15 +86,17 @@ export default function ShareLocationCard({ itineraryId }) {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-800">
-          <AlertCircle size={14} className="shrink-0" />
+        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-1.5 text-[11px] font-semibold text-red-800">
+          <AlertCircle size={13} className="shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <p className="text-[11px] text-gray-500">
-        Keep this page open and your screen on while broadcasting; mobile browsers pause GPS updates if the tab goes to the background or the screen locks.
-      </p>
+      {sharing && (
+        <p className="text-[10px] text-amber-800 font-medium">
+          Keep this tab open and screen on while broadcasting GPS updates.
+        </p>
+      )}
     </div>
   );
 }

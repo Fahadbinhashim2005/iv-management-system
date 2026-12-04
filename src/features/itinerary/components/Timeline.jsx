@@ -17,7 +17,7 @@ export default function Timeline({
   const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-8 pt-2 sm:px-6">
+    <div className="mx-auto max-w-3xl px-4 pb-24 lg:pb-10 pt-4 sm:px-6">
       {/* Day Header & Progress Bar */}
       <div className="mb-6 space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -118,7 +118,7 @@ export default function Timeline({
                       {isDone && <Check size={14} strokeWidth={3} />}
                       {isDelayed && <Clock size={13} />}
                       {isSkipped && <XIcon size={13} />}
-                      {!isDone && !isNow && !isDelayed && !isSkipped && (
+                      {(isNow || (!isDone && !isDelayed && !isSkipped)) && (
                         <span>{idx + 1}</span>
                       )}
                     </span>

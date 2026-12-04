@@ -38,8 +38,9 @@ export default function BusMarker({
         const fromEl = dots[projection.fromStopIndex];
         const toEl = dots[projection.toStopIndex];
         if (fromEl && toEl) {
-          const fromTop = fromEl.offsetTop + fromEl.closest("li")?.offsetTop || 0;
-          const toTop = toEl.offsetTop + toEl.closest("li")?.offsetTop || 0;
+          const olTop = fromEl.closest("ol")?.offsetTop || 0;
+          const fromTop = olTop + fromEl.offsetTop + (fromEl.closest("li")?.offsetTop || 0);
+          const toTop = olTop + toEl.offsetTop + (toEl.closest("li")?.offsetTop || 0);
           const interpolated = fromTop + projection.fraction * (toTop - fromTop);
           setTopPx(interpolated);
           return;
@@ -50,7 +51,8 @@ export default function BusMarker({
       if (currentIndex >= 0 && stops[currentIndex]?.category === "travel") {
         const curEl = dots[currentIndex];
         if (curEl) {
-          const y = curEl.offsetTop + (curEl.closest("li")?.offsetTop || 0);
+          const olTop = curEl.closest("ol")?.offsetTop || 0;
+          const y = olTop + curEl.offsetTop + (curEl.closest("li")?.offsetTop || 0);
           setTopPx(y);
           return;
         }
@@ -85,8 +87,26 @@ export default function BusMarker({
 
   return (
     <>
+      {/* Slim non-overlapping live bus summary pill above timeline stops */}
+      <div className="mb-3 flex justify-end">
+        <button
+          type="button"
+          onClick={() => setSheetOpen(true)}
+          className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-[11px] font-bold text-emerald-950 shadow-2xs hover:bg-emerald-100 transition"
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              isLive ? "bg-[#10B981] motion-safe:animate-pulse" : "bg-gray-400"
+            }`}
+          />
+          <Bus size={13} className="text-[#065F46]" />
+          <span className="truncate max-w-[240px] sm:max-w-xs">{label}</span>
+        </button>
+      </div>
+
+      {/* Compact bus icon marker riding cleanly on the timeline rail without covering StopCard */}
       <div
-        className={`pointer-events-auto absolute left-[64px] sm:left-[78px] z-20 flex items-center gap-2.5 ml-2 sm:ml-3 -translate-y-1/2 ${
+        className={`pointer-events-auto absolute left-[64px] sm:left-[78px] z-20 ml-2 sm:ml-3 -translate-y-1/2 ${
           reducedMotion ? "" : "transition-[top] duration-1000 ease-linear"
         }`}
         style={{ top: `${Math.round(topPx)}px` }}
@@ -95,25 +115,15 @@ export default function BusMarker({
           type="button"
           onClick={() => setSheetOpen(true)}
           aria-label={label}
-          className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-md ring-2 ring-white transition ${
+          title={label}
+          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-md ring-2 ring-white transition ${
             isLive ? "bg-[#065F46]" : "bg-gray-500"
           }`}
         >
           {isLive && !reducedMotion && (
-            <span className="absolute inset-0 rounded-xl bg-[#10B981] opacity-40 motion-safe:animate-ping" />
+            <span className="absolute inset-0 rounded-full bg-[#10B981] opacity-40 motion-safe:animate-ping" />
           )}
-          <Bus size={18} className="relative z-10" />
-          {isLive && (
-            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border border-white bg-[#10B981]" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSheetOpen(true)}
-          className="max-w-[230px] sm:max-w-xs truncate rounded-xl border border-gray-200 bg-white/95 px-3 py-1.5 text-[11px] font-bold text-gray-800 shadow-sm backdrop-blur-xs hover:border-emerald-300"
-        >
-          {label}
+          <Bus size={15} className="relative z-10" />
         </button>
       </div>
 

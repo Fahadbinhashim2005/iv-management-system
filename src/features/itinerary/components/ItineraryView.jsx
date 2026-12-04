@@ -51,6 +51,7 @@ export default function ItineraryView({
   showStaffNote = false,
   renderStaffActions = null,
   topSlot = null,
+  topRightAction = null,
   emptyMessage = "Itinerary not published yet.",
   showBackButton = true,
   previewFrame = false,
@@ -207,7 +208,13 @@ export default function ItineraryView({
     : "";
 
   return (
-    <div className="-mx-3 -mt-5 sm:-mx-6 sm:-mt-7 lg:-mx-10 lg:-mt-8 overflow-x-clip">
+    <div
+      className={
+        previewFrame
+          ? "overflow-x-clip"
+          : "-mx-3 -mt-5 sm:-mx-6 sm:-mt-7 lg:-mx-10 lg:-mt-8 overflow-x-clip"
+      }
+    >
       {/* Offline cached banner */}
       {isOffline && (
         <div
@@ -242,7 +249,7 @@ export default function ItineraryView({
       )}
 
       {/* Optional top slot (e.g. Coordinator Share Bus Location card) */}
-      {topSlot && <div className="bg-[#03231b] px-4 pt-3 pb-2">{topSlot}</div>}
+      {topSlot && <div className="bg-[#03231b] px-3 py-2.5 sm:px-6">{topSlot}</div>}
 
       {/* Page 1 & 2: Hero Stage */}
       <HeroStage
@@ -255,34 +262,29 @@ export default function ItineraryView({
         isRealtimeLive={isLive}
         scrollProgress={scrollProgress}
         reducedMotion={reducedMotion}
+        topRightAction={topRightAction}
         onBack={showBackButton ? () => navigate(-1) : null}
         onViewPlan={scrollToSheet}
       />
 
-      {/* Page 2 & 3: White Sliding Sheet with Matching Upward Center Notch */}
+      {/* White Sliding Sheet */}
       <div
         ref={sheetRef}
+        data-no-swipe="true"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="relative z-20 -mt-8 rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(0,0,0,0.14)]"
+        className={`relative z-20 -mt-5 rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(0,0,0,0.14)] ${
+          previewFrame ? "scroll-mt-0" : "scroll-mt-16 lg:scroll-mt-0"
+        }`}
       >
-        {/* Upward center notch curve matching Canva page 2 */}
+        {/* Sticky Day Slider (pins cleanly below h-16 mobile header on < lg) */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2"
+          className={`sticky z-30 rounded-t-[28px] border-b border-gray-100 bg-white/95 pt-3 backdrop-blur-md ${
+            previewFrame ? "top-0" : "top-16 lg:top-0"
+          }`}
         >
-          <svg viewBox="0 0 120 20" className="h-5 w-28" preserveAspectRatio="none">
-            <path
-              d="M0,20 C35,20 42,2 60,2 C78,2 85,20 120,20 Z"
-              fill="#ffffff"
-            />
-          </svg>
-        </div>
-
-        {/* Sticky Day Slider */}
-        <div className="sticky top-0 z-30 rounded-t-[28px] border-b border-gray-100 bg-white/95 pt-2 backdrop-blur-md">
           {itinerary?.title && (
-            <p className="px-4 pt-1 text-[10px] font-extrabold uppercase tracking-widest text-[#065F46]">
+            <p className="px-4 text-[10px] font-extrabold uppercase tracking-widest text-[#065F46]">
               {itinerary.title}
             </p>
           )}

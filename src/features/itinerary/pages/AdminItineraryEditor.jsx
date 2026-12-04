@@ -861,7 +861,7 @@ export default function AdminItineraryEditor() {
                 <X size={16} />
               </button>
             </div>
-            <div className="overflow-y-auto px-3 pt-5 pb-6">
+            <div className="overflow-y-auto">
               <ItineraryView
                 itinerary={itinerary}
                 showStaffNote={false}
