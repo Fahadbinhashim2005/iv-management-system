@@ -132,6 +132,20 @@ describe('P0/P1 Security & Scalability Hardening', () => {
       });
       assert.equal(coordStudentsRes.status, 403);
 
+      const studentCoordReqs = await fetch(`${baseUrl}/api/coordinator/requests`, {
+        headers: { Authorization: `Bearer ${studentToken}` },
+      });
+      assert.equal(studentCoordReqs.status, 403);
+
+      const studentCoordApprove = await fetch(
+        `${baseUrl}/api/coordinator/requests/11111111-1111-4111-8111-111111111111/approve`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${studentToken}` },
+        }
+      );
+      assert.equal(studentCoordApprove.status, 403);
+
       const broadcastRes = await fetch(`${baseUrl}/api/announcements`, {
         method: 'POST',
         headers: {
@@ -142,7 +156,14 @@ describe('P0/P1 Security & Scalability Hardening', () => {
       });
       assert.equal(broadcastRes.status, 403);
 
-      // Coordinator denied admin-only endpoints
+      // Coordinator authorized on scoped student request review routes (reaches DB guard 503 rather than 403)
+      const coordToCoordReqs = await fetch(`${baseUrl}/api/coordinator/requests`, {
+        headers: { Authorization: `Bearer ${coordToken}` },
+      });
+      assert.notEqual(coordToCoordReqs.status, 403);
+      assert.notEqual(coordToCoordReqs.status, 401);
+
+      // Coordinator still denied admin-only endpoints
       const coordToAdmin = await fetch(`${baseUrl}/api/admin/users`, {
         headers: { Authorization: `Bearer ${coordToken}` },
       });

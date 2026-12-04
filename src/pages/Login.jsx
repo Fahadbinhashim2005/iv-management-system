@@ -1,9 +1,9 @@
-import { AtSign, LockKeyhole, GraduationCap, ShieldCheck, Crown, Eye, EyeOff, AlertCircle, CheckCircle2, Clock } from "lucide-react";
+import { AtSign, LockKeyhole, GraduationCap, ShieldCheck, Crown, Eye, EyeOff, AlertCircle, CheckCircle2, Clock, HelpCircle, X } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
-import { validateUsername, USERNAME_RULES_SUMMARY } from "../../shared/username";
+import { validateUsername, USERNAME_RULES } from "../../shared/username";
 
 function Login() {
     const navigate = useNavigate();
@@ -20,6 +20,16 @@ function Login() {
     const [password, setPassword] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [statusBanner, setStatusBanner] = useState(null);
+    const [showHelpModal, setShowHelpModal] = useState(false);
+
+    useEffect(() => {
+        if (!showHelpModal) return;
+        const onKeyDown = (e) => {
+            if (e.key === "Escape") setShowHelpModal(false);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [showHelpModal]);
 
     // If user is already signed in, skip login screen on reload / direct visit
     useEffect(() => {
@@ -304,12 +314,7 @@ function Login() {
                             <button
                                 type="button"
                                 className="forgot-password"
-                                onClick={() =>
-                                    setStatusBanner({
-                                        type: "pending",
-                                        message: "First-time sign-ins automatically send an approval request to the Admin. For password resets, contact your department administrator.",
-                                    })
-                                }
+                                onClick={() => setShowHelpModal(true)}
                             >
                                 Help & Support
                             </button>
@@ -330,15 +335,6 @@ function Login() {
                         <span></span>
                     </div>
 
-                    <div className="request-access space-y-1.5">
-                        <p className="text-[11px] text-gray-500 leading-normal">
-                            First time here? Choose a valid username and password above and click <strong>Sign In</strong>. An access request will be sent to the administrator.
-                        </p>
-                        <p className="text-[10px] text-emerald-800/80 font-medium leading-normal">
-                            Username rules: {USERNAME_RULES_SUMMARY}
-                        </p>
-                    </div>
-
                     <div className="login-landscape">
                         <img
                             src="/images/login-svg.png"
@@ -347,6 +343,74 @@ function Login() {
                     </div>
                 </div>
             </section>
+
+            {showHelpModal && (
+                <div
+                    className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Sign In Help & Support"
+                    onClick={() => setShowHelpModal(false)}
+                >
+                    <div
+                        className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-gray-100 space-y-4 text-left"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3">
+                            <div className="flex items-center gap-2.5">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800">
+                                    <HelpCircle size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-extrabold text-emerald-950">Help &amp; Support</h3>
+                                    <p className="text-[11px] text-gray-500">First-time access &amp; username rules</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close help modal"
+                                onClick={() => setShowHelpModal(false)}
+                                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="space-y-3 text-xs text-gray-600 leading-relaxed">
+                            <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-3.5 text-emerald-950">
+                                <p className="font-bold text-emerald-900 mb-1">Instant Self-Request &amp; Admin Approval</p>
+                                <p className="text-[11px]">
+                                    First time here? Choose a valid username and password above and click <strong>Sign In</strong>. An access request will be sent to the administrator. Once approved, sign in with the same credentials.
+                                </p>
+                            </div>
+
+                            <div className="rounded-2xl bg-gray-50 border border-gray-200/80 p-3.5 space-y-1.5">
+                                <p className="font-bold text-gray-900">Username Rules</p>
+                                <ul className="list-disc pl-4 space-y-1 text-[11px] text-gray-600">
+                                    {USERNAME_RULES.map((rule) => (
+                                        <li key={rule}>{rule}</li>
+                                    ))}
+                                </ul>
+                                <p className="text-[10px] text-gray-400 pt-1">
+                                    Example: <span className="font-mono font-semibold text-emerald-800">a-man-govind</span>
+                                </p>
+                            </div>
+
+                            <p className="text-[11px] text-gray-500">
+                                For password resets or account issues, please contact your department administrator.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setShowHelpModal(false)}
+                            className="w-full rounded-xl bg-emerald-800 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-900 transition"
+                        >
+                            Got it
+                        </button>
+                    </div>
+                </div>
+            )}
         </main>
     );
 }

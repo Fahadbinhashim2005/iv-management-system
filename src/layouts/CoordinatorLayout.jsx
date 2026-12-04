@@ -24,6 +24,7 @@ import AttendanceBanner from "../features/attendance/components/AttendanceBanner
 import OfflineStatusBanner from "../components/common/OfflineStatusBanner";
 import FirstTimePermissionsPrompt from "../components/common/FirstTimePermissionsPrompt";
 import { getProfileUsername, formatDisplayNameFromUsername } from "../../shared/username";
+import { api } from "../services/api";
 import PortalFeedsProvider from "../context/PortalFeedsProvider";
 import { useSwipePageNav } from "../hooks/useSwipePageNav";
 import { syncPushSubscriptionIfGranted } from "../utils/pushClient";
@@ -58,6 +59,7 @@ export default function CoordinatorLayout() {
 function CoordinatorLayoutInner() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  const [pendingStudentCount, setPendingStudentCount] = useState(0);
   useSwipePageNav(COORDINATOR_SWIPE_ROUTES, { disabled: mobileMenuOpen || sosOpen });
   const navigate = useNavigate();
   const { profile, user, logout } = useAuth();
@@ -65,6 +67,27 @@ function CoordinatorLayoutInner() {
   useEffect(() => {
     void syncPushSubscriptionIfGranted(user?.id);
   }, [user?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refreshPendingCount = () => {
+      api
+        .getAccessRequests("student", { scope: "coordinator" })
+        .then((res) => {
+          if (!cancelled) {
+            const cnt = typeof res?.count === "number" ? res.count : res?.requests?.length || 0;
+            setPendingStudentCount(cnt);
+          }
+        })
+        .catch(() => {});
+    };
+    refreshPendingCount();
+    window.addEventListener("iv:requests-updated", refreshPendingCount);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("iv:requests-updated", refreshPendingCount);
+    };
+  }, []);
 
   const staffUsername = getProfileUsername(profile) || getProfileUsername(user);
   const staffName =
@@ -193,7 +216,12 @@ function CoordinatorLayoutInner() {
                 }
               >
                 <Icon size={18} />
-                <span>{label}</span>
+                <span className="flex-1">{label}</span>
+                {to === "/coordinator/students" && pendingStudentCount > 0 && (
+                  <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                    {pendingStudentCount}
+                  </span>
+                )}
               </NavLink>
             ))}
           </nav>
@@ -268,7 +296,12 @@ function CoordinatorLayoutInner() {
                   }
                 >
                   <Icon size={18} />
-                  <span>{label}</span>
+                  <span className="flex-1">{label}</span>
+                  {to === "/coordinator/students" && pendingStudentCount > 0 && (
+                    <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                      {pendingStudentCount}
+                    </span>
+                  )}
                 </NavLink>
               ))}
             </nav>

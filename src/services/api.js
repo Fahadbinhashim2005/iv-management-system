@@ -357,8 +357,14 @@ export const api = {
     }
   },
 
-  // Admin Access Request Approvals
-  async getAccessRequests(role) {
+  // Access Request Approvals (Admin: all roles; Coordinator: students only)
+  async getAccessRequests(role, { scope = 'admin' } = {}) {
+    const isCoordinatorScope = scope === 'coordinator';
+    const effectiveRole = isCoordinatorScope ? 'student' : role;
+    const backendListUrl = isCoordinatorScope
+      ? '/coordinator/requests'
+      : `/admin/users/requests${effectiveRole ? `?role=${encodeURIComponent(effectiveRole)}` : ''}`;
+
     if (isSupabaseConfigured && supabase) {
       const runReqQuery = (includeCoordType, includeUsername) => {
         const userCol = includeUsername ? 'username, ' : '';
@@ -370,7 +376,7 @@ export const api = {
           .select(cols)
           .eq('approval_status', 'pending')
           .order('created_at', { ascending: false });
-        if (role) q = q.eq('role', role.toLowerCase());
+        if (effectiveRole) q = q.eq('role', effectiveRole.toLowerCase());
         return q;
       };
 
@@ -395,8 +401,7 @@ export const api = {
 
       // Try backend API (which works with server token OR supabaseAdmin)
       try {
-        const queryStr = role ? `?role=${encodeURIComponent(role)}` : '';
-        const backendRes = await request(`/admin/users/requests${queryStr}`);
+        const backendRes = await request(backendListUrl);
         if (backendRes?.requests) {
           return {
             ...backendRes,
@@ -411,45 +416,70 @@ export const api = {
       }
 
       if (error) throw new Error(error.message);
-      return { success: true, count: (data || []).length, requests: (data || []).map((r) => ({ ...r, username: getProfileUsername(r) })) };
+      return {
+        success: true,
+        count: (data || []).length,
+        requests: (data || []).map((r) => ({ ...r, username: getProfileUsername(r) })),
+      };
     }
 
     // Non-Supabase / local dev fallback
     try {
-      const query = role ? `?role=${encodeURIComponent(role)}` : '';
-      return await request(`/admin/users/requests${query}`);
+      return await request(backendListUrl);
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
       let pending = offlineUsers
         .filter((u) => u.approval_status === 'pending')
         .map((u) => ({ ...u, username: getProfileUsername(u) }));
-      if (role) {
-        pending = pending.filter((u) => u.role?.toLowerCase() === role.toLowerCase());
+      if (effectiveRole) {
+        pending = pending.filter((u) => u.role?.toLowerCase() === effectiveRole.toLowerCase());
       }
       return { success: true, count: pending.length, requests: pending };
     }
   },
 
-  async approveAccessRequest(id, identifier) {
+  async _reviewAccessRequest(id, identifier, decision, { scope = 'admin' } = {}) {
     const cleanId = normalizeUsername(identifier);
+    const isCoordinatorScope = scope === 'coordinator';
+    const isApprove = decision === 'approved';
+    const actionSegment = isApprove ? 'approve' : 'reject';
+    const backendPath = isCoordinatorScope
+      ? `/coordinator/requests/${id}/${actionSegment}`
+      : `/admin/users/requests/${id}/${actionSegment}`;
+
     if (isSupabaseConfigured && supabase) {
       let q = supabase
         .from('profiles')
-        .update({ approval_status: 'approved', is_active: true });
+        .update({ approval_status: decision, is_active: isApprove });
 
       if (id) {
         q = q.eq('id', id);
       } else if (cleanId) {
         q = q.eq('username', cleanId);
       }
+      if (isCoordinatorScope) {
+        q = q.eq('role', 'student');
+      }
 
-      const { data: updatedRows, error: sbErr } = await q.select();
+      let { data: updatedRows, error: sbErr } = await q.select();
+
+      // If direct update was blocked for coordinator, try scoped SECURITY DEFINER RPC
+      if (isCoordinatorScope && (sbErr || !updatedRows || updatedRows.length === 0) && id) {
+        const { data: rpcRes, error: rpcErr } = await supabase.rpc('review_student_access_request', {
+          target_user_id: id,
+          decision,
+        });
+        if (!rpcErr && rpcRes?.success) {
+          updatedRows = [rpcRes];
+          sbErr = null;
+        }
+      }
 
       // Call backend too (especially to auto-confirm & unban in auth.users if service_role is on server)
       let backendOk = false;
       let backendErr = null;
       try {
-        const res = await request(`/admin/users/requests/${id}/approve`, {
+        const res = await request(backendPath, {
           method: 'POST',
           body: JSON.stringify({ username: cleanId }),
         });
@@ -462,84 +492,46 @@ export const api = {
         throw new Error(
           sbErr?.message ||
             backendErr ||
-            'Could not save approval to Supabase. Make sure you are signed in with a real Supabase Admin account and ran the latest SQL policies.'
+            (isApprove
+              ? 'Could not save approval to Supabase. Make sure you ran the latest SQL policies.'
+              : 'Failed to decline request in database.')
         );
       }
 
-      return { success: true, message: 'User approved permanently in database.' };
+      return {
+        success: true,
+        message: isApprove ? 'User approved permanently in database.' : 'User request declined.',
+      };
     }
 
     // Non-Supabase dev fallback
     try {
-      return await request(`/admin/users/requests/${id}/approve`, {
+      return await request(backendPath, {
         method: 'POST',
         body: JSON.stringify({ username: cleanId }),
       });
     } catch {
       const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
       const found = offlineUsers.find(
-        (u) => u.id === id || (cleanId && getProfileUsername(u) === cleanId)
+        (u) =>
+          (u.id === id || (cleanId && getProfileUsername(u) === cleanId)) &&
+          (!isCoordinatorScope || String(u.role || 'student').toLowerCase() === 'student')
       );
       if (found) {
-        found.approval_status = 'approved';
-        found.is_active = true;
+        found.approval_status = decision;
+        found.is_active = isApprove;
         localStorage.setItem('iv_demo_users', JSON.stringify(offlineUsers));
       }
-      return { success: true, message: 'User approved.' };
+      return { success: true, message: isApprove ? 'User approved.' : 'User request declined.' };
     }
   },
 
-  async rejectAccessRequest(id, identifier) {
-    const cleanId = normalizeUsername(identifier);
-    if (isSupabaseConfigured && supabase) {
-      let q = supabase
-        .from('profiles')
-        .update({ approval_status: 'rejected', is_active: false });
+  async approveAccessRequest(id, identifier, options = {}) {
+    return this._reviewAccessRequest(id, identifier, 'approved', options);
+  },
 
-      if (id) {
-        q = q.eq('id', id);
-      } else if (cleanId) {
-        q = q.eq('username', cleanId);
-      }
-
-      const { data: updatedRows, error: sbErr } = await q.select();
-
-      let backendOk = false;
-      let backendErr = null;
-      try {
-        const res = await request(`/admin/users/requests/${id}/reject`, {
-          method: 'POST',
-          body: JSON.stringify({ username: cleanId }),
-        });
-        backendOk = Boolean(res?.success);
-      } catch (e) {
-        backendErr = e.message;
-      }
-
-      if ((sbErr || !updatedRows || updatedRows.length === 0) && !backendOk) {
-        throw new Error(sbErr?.message || backendErr || 'Failed to decline request in database.');
-      }
-
-      return { success: true, message: 'User request declined.' };
-    }
-
-    try {
-      return await request(`/admin/users/requests/${id}/reject`, {
-        method: 'POST',
-        body: JSON.stringify({ username: cleanId }),
-      });
-    } catch {
-      const offlineUsers = JSON.parse(localStorage.getItem('iv_demo_users') || '[]');
-      const found = offlineUsers.find(
-        (u) => u.id === id || (cleanId && getProfileUsername(u) === cleanId)
-      );
-      if (found) {
-        found.approval_status = 'rejected';
-        found.is_active = false;
-        localStorage.setItem('iv_demo_users', JSON.stringify(offlineUsers));
-      }
-      return { success: true, message: 'User request declined.' };
-    }
+  async rejectAccessRequest(id, identifier, options = {}) {
+    return this._reviewAccessRequest(id, identifier, 'rejected', options);
   },
 
   // Admin User Directory

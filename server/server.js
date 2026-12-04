@@ -814,6 +814,146 @@ export function createApp({ env = process.env } = {}) {
       return res.status(500).json({ error: 'Failed to retrieve approved students.' });
     }
   });
+
+  coordinatorRouter.get('/requests', async (req, res) => {
+    try {
+      const sb = req.supabase || supabaseAdmin;
+      if (!sb) {
+        return res.status(503).json({ error: 'Database client unavailable.' });
+      }
+
+      const runQuery = (includeUsername) =>
+        sb
+          .from('profiles')
+          .select(
+            `id, ${includeUsername ? 'username, ' : ''}email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, created_at`
+          )
+          .eq('role', 'student')
+          .eq('approval_status', 'pending')
+          .order('created_at', { ascending: false });
+
+      let { data, error } = await runQuery(true);
+      if (error && String(error.message || '').includes('username')) {
+        ({ data, error } = await runQuery(false));
+      }
+      if (error) {
+        return res.status(500).json({ error: error.message });
+      }
+
+      const requests = (data || []).map((r) => ({
+        ...r,
+        username: getProfileUsername(r),
+      }));
+      return res.json({ success: true, count: requests.length, requests });
+    } catch (err) {
+      console.error('[GET /api/coordinator/requests Error]:', err);
+      return res.status(500).json({ error: 'Failed to retrieve pending student requests.' });
+    }
+  });
+
+  async function handleCoordinatorStudentDecision(req, res, decision) {
+    try {
+      const { id } = req.params;
+      const { username } = req.body || {};
+      const sb = req.supabase || supabaseAdmin;
+      if (!isSupabaseConfiguredOnServer || !sb) {
+        return res.status(503).json({ error: 'Database client unavailable.' });
+      }
+
+      let lookup = sb.from('profiles').select('id, username, email, role, approval_status');
+      if (id && id.includes('-')) {
+        lookup = lookup.eq('id', id);
+      } else if (username) {
+        lookup = lookup.eq('username', normalizeUsername(username));
+      } else {
+        lookup = lookup.eq('id', id);
+      }
+
+      const { data: target, error: findErr } = await lookup.maybeSingle();
+      if (findErr) {
+        return res.status(500).json({ error: findErr.message });
+      }
+      if (!target) {
+        return res.status(404).json({ error: 'Student access request not found.' });
+      }
+      if (String(target.role || '').toLowerCase() !== 'student') {
+        return res.status(403).json({
+          error: 'Coordinators can only approve or decline student access requests.',
+        });
+      }
+
+      const isApprove = decision === 'approved';
+      let { data: updated, error: upErr } = await sb
+        .from('profiles')
+        .update({
+          approval_status: decision,
+          is_active: isApprove,
+        })
+        .eq('id', target.id)
+        .eq('role', 'student')
+        .select()
+        .maybeSingle();
+
+      if (upErr || !updated) {
+        const { data: rpcRes, error: rpcErr } = await sb.rpc('review_student_access_request', {
+          target_user_id: target.id,
+          decision,
+        });
+        if (rpcErr || !rpcRes?.success) {
+          return res.status(500).json({
+            error: upErr?.message || rpcErr?.message || 'Failed to update student request.',
+          });
+        }
+        updated = {
+          ...target,
+          approval_status: decision,
+          is_active: isApprove,
+        };
+      }
+
+      if (isApprove && supabaseAdmin) {
+        try {
+          await supabaseAdmin.auth.admin.updateUserById(target.id, {
+            email_confirm: true,
+            ban_duration: 'none',
+          });
+        } catch {
+          // Non-fatal auto-confirm
+        }
+      }
+
+      try {
+        await sb.from('audit_logs').insert({
+          actor_id: /^[0-9a-f-]{36}$/i.test(String(req.user?.id || '')) ? req.user.id : null,
+          action: isApprove ? 'APPROVE_USER_REQUEST' : 'REJECT_USER_REQUEST',
+          resource_type: 'user',
+          resource_id: String(target.id),
+          details: {
+            username: getProfileUsername(updated),
+            role: 'student',
+            reviewed_by_role: req.user?.role,
+          },
+        });
+      } catch {
+        // Non-blocking audit log
+      }
+
+      return res.json({
+        success: true,
+        message: isApprove ? 'Student account approved.' : 'Student request declined.',
+        user: { ...updated, username: getProfileUsername(updated) },
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err.message || 'Failed to process student request.' });
+    }
+  }
+
+  coordinatorRouter.post('/requests/:id/approve', (req, res) =>
+    handleCoordinatorStudentDecision(req, res, 'approved')
+  );
+  coordinatorRouter.post('/requests/:id/reject', (req, res) =>
+    handleCoordinatorStudentDecision(req, res, 'rejected')
+  );
   app.use('/api/coordinator', requireAuth, requireRole('coordinator', 'admin'), coordinatorRouter);
 
   const adminRouter = express.Router();

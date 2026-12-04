@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { api } from "../../services/api";
 import { downloadCsvFile } from "../../lib/exportUtils";
@@ -16,13 +17,19 @@ import {
   HeartPulse,
   Utensils,
   UserCheck,
+  UserX,
+  Clock,
   X,
   Loader2,
   Info,
 } from "lucide-react";
 
 export default function CoordinatorParticipants() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [students, setStudents] = useState([]);
+  const [pendingRequests, setPendingRequests] = useState([]);
+  const activeTab = searchParams.get("tab") === "requests" ? "requests" : "approved";
+  const [actingId, setActingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -33,15 +40,52 @@ export default function CoordinatorParticipants() {
     try {
       if (isManual) setRefreshing(true);
       else setLoading(true);
-      const res = await api.getApprovedStudents();
-      setStudents(Array.isArray(res?.students) ? res.students : []);
+      const [rosterRes, reqRes] = await Promise.all([
+        api.getApprovedStudents(),
+        api.getAccessRequests("student", { scope: "coordinator" }).catch(() => ({ requests: [] })),
+      ]);
+      setStudents(Array.isArray(rosterRes?.students) ? rosterRes.students : []);
+      setPendingRequests(Array.isArray(reqRes?.requests) ? reqRes.requests : []);
     } catch (err) {
-      toast.error(err?.message || "Failed to load approved students.");
+      toast.error(err?.message || "Failed to load students.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
+
+  const handleApproveRequest = async (req) => {
+    const uname = getProfileUsername(req);
+    try {
+      setActingId(req.id);
+      await api.approveAccessRequest(req.id, uname, { scope: "coordinator" });
+      toast.success(`Approved ${req.full_name || uname} (@${uname}). They can now sign in!`);
+      window.dispatchEvent(new CustomEvent("iv:requests-updated"));
+      await loadStudents(true);
+    } catch (err) {
+      toast.error(err?.message || "Failed to approve request.");
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const handleRejectRequest = async (req) => {
+    const uname = getProfileUsername(req);
+    if (!window.confirm(`Decline student access request from ${req.full_name || uname} (@${uname})?`)) {
+      return;
+    }
+    try {
+      setActingId(req.id);
+      await api.rejectAccessRequest(req.id, uname, { scope: "coordinator" });
+      toast.success(`Declined request from @${uname}.`);
+      window.dispatchEvent(new CustomEvent("iv:requests-updated"));
+      await loadStudents(true);
+    } catch (err) {
+      toast.error(err?.message || "Failed to decline request.");
+    } finally {
+      setActingId(null);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -76,6 +120,16 @@ export default function CoordinatorParticipants() {
       (s) => Boolean(s.medical_notes && s.medical_notes.trim())
     ).length,
   };
+
+  const filteredRequests = pendingRequests.filter((r) => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (r.full_name || "").toLowerCase().includes(q) ||
+      getProfileUsername(r).includes(q) ||
+      (r.roll_no || "").toLowerCase().includes(q)
+    );
+  });
 
   const filtered = students.filter((s) => {
     const q = searchTerm.trim().toLowerCase();
@@ -228,50 +282,163 @@ export default function CoordinatorParticipants() {
         </div>
       </div>
 
+      {/* Pending vs Approved Tabs */}
+      <div className="flex items-center gap-2 border-b border-gray-200 pb-0.5">
+        <button
+          type="button"
+          onClick={() => setSearchParams({ tab: "requests" }, { replace: true })}
+          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-extrabold border-b-2 transition ${
+            activeTab === "requests"
+              ? "border-emerald-800 text-emerald-950"
+              : "border-transparent text-gray-500 hover:text-emerald-800"
+          }`}
+        >
+          <Clock size={15} />
+          <span>Pending Requests</span>
+          {pendingRequests.length > 0 && (
+            <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-white shadow-xs">
+              {pendingRequests.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSearchParams({}, { replace: true })}
+          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-extrabold border-b-2 transition ${
+            activeTab === "approved"
+              ? "border-emerald-800 text-emerald-950"
+              : "border-transparent text-gray-500 hover:text-emerald-800"
+          }`}
+        >
+          <CheckCircle2 size={15} />
+          <span>Approved Roster</span>
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold text-gray-700">
+            {counts.all}
+          </span>
+        </button>
+      </div>
+
       {/* Search & Quick Filter Tabs */}
       <div className="flex flex-col gap-3">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Search name, roll no, username, phone, or guardian..."
-            aria-label="Search approved students"
+            placeholder={
+              activeTab === "requests"
+                ? "Search pending requests by name or username..."
+                : "Search name, roll no, username, phone, or guardian..."
+            }
+            aria-label={activeTab === "requests" ? "Search pending student requests" : "Search approved students"}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-2xs"
           />
         </div>
 
-        <div data-no-swipe className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-          {[
-            { id: "all", label: "All", count: counts.all },
-            { id: "boys", label: "Boys", count: counts.boys },
-            { id: "girls", label: "Girls", count: counts.girls },
-            { id: "coordinators", label: "Coordinators", count: counts.coordinators },
-            { id: "medicalNotes", label: "Has Medical Notes", count: counts.medicalNotes },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              aria-pressed={filterMode === tab.id}
-              onClick={() => setFilterMode(tab.id)}
-              className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition shrink-0 ${filterMode === tab.id
-                  ? "bg-emerald-800 text-white shadow-xs"
-                  : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-800"
-                }`}
-            >
-              {tab.label} ({tab.count})
-            </button>
-          ))}
-        </div>
+        {activeTab === "approved" && (
+          <div data-no-swipe className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            {[
+              { id: "all", label: "All", count: counts.all },
+              { id: "boys", label: "Boys", count: counts.boys },
+              { id: "girls", label: "Girls", count: counts.girls },
+              { id: "coordinators", label: "Coordinators", count: counts.coordinators },
+              { id: "medicalNotes", label: "Has Medical Notes", count: counts.medicalNotes },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={filterMode === tab.id}
+                onClick={() => setFilterMode(tab.id)}
+                className={`min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition shrink-0 ${filterMode === tab.id
+                    ? "bg-emerald-800 text-white shadow-xs"
+                    : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50 hover:text-emerald-800"
+                  }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Loading / Empty States */}
+      {/* Loading / Tab Content */}
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-3xl bg-white p-12 text-xs font-semibold text-gray-500 shadow-xs ring-1 ring-gray-100">
           <Loader2 size={18} className="animate-spin text-emerald-700" />
-          <span>Syncing approved students...</span>
+          <span>Syncing student records...</span>
         </div>
+      ) : activeTab === "requests" ? (
+        filteredRequests.length === 0 ? (
+          <div className="rounded-3xl bg-white p-12 text-center shadow-xs ring-1 ring-gray-100 space-y-2">
+            <Clock size={36} className="mx-auto text-emerald-600 opacity-60" />
+            <h3 className="font-bold text-gray-900 text-base">No Pending Student Requests</h3>
+            <p className="text-xs text-gray-500 max-w-sm mx-auto">
+              When a student signs in for the first time with their username and password, their request will appear here for approval.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredRequests.map((req) => {
+              const uname = getProfileUsername(req);
+              const busy = actingId === req.id;
+              return (
+                <div
+                  key={req.id}
+                  className="rounded-3xl bg-white p-5 shadow-xs border border-gray-100 space-y-3 hover:shadow-md transition"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="font-black text-emerald-950 text-base truncate">
+                        {req.full_name || uname}
+                      </h4>
+                      <p className="text-xs text-gray-500 font-mono truncate">@{uname}</p>
+                    </div>
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      <Clock size={11} />
+                      Pending Approval
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-gray-500">
+                    Requested on:{" "}
+                    {req.created_at
+                      ? new Date(req.created_at).toLocaleDateString([], {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : "Recently"}
+                  </p>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleApproveRequest(req)}
+                      className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-900 active:scale-95 transition disabled:opacity-60"
+                    >
+                      {busy ? <Loader2 size={14} className="animate-spin" /> : <UserCheck size={14} />}
+                      <span>Approve Access</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRejectRequest(req)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-red-200 px-3 py-2.5 text-xs font-bold text-red-700 hover:bg-red-50 transition disabled:opacity-60"
+                    >
+                      <UserX size={14} />
+                      <span>Decline</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl bg-white p-12 text-center shadow-xs ring-1 ring-gray-100 space-y-2">
           <Users size={34} className="mx-auto text-emerald-600 opacity-60" />

@@ -51,6 +51,7 @@ export default function CoordinatorDashboard() {
   const firstName = staffName.split(" ")[0] || "Coordinator";
 
   const [people, setPeople] = useState([]);
+  const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
 
@@ -58,8 +59,12 @@ export default function CoordinatorDashboard() {
     try {
       setLoading(true);
       setFetchError(null);
-      const res = await api.getApprovedStudents();
+      const [res, reqRes] = await Promise.all([
+        api.getApprovedStudents(),
+        api.getAccessRequests("student", { scope: "coordinator" }).catch(() => ({ count: 0 })),
+      ]);
       setPeople(Array.isArray(res?.students) ? res.students : []);
+      setPendingCount(typeof reqRes?.count === "number" ? reqRes.count : reqRes?.requests?.length || 0);
     } catch (err) {
       setFetchError(err?.message || "Failed to load student and staff counts.");
     } finally {
@@ -180,6 +185,24 @@ export default function CoordinatorDashboard() {
       )}
 
       {/* Top Single-Row Live KPI Cards */}
+      {pendingCount > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Clock size={18} className="shrink-0 text-amber-700" />
+            <p className="font-bold truncate">
+              {pendingCount} pending student access {pendingCount === 1 ? "request" : "requests"} awaiting approval
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/coordinator/students?tab=requests")}
+            className="shrink-0 rounded-xl bg-amber-600 px-3.5 py-2 text-[11px] font-extrabold text-white shadow-xs hover:bg-amber-700 transition"
+          >
+            Review Now →
+          </button>
+        </div>
+      )}
+
       <section className={`grid ${kpiGridColsClass} gap-2 sm:gap-4`}>
         <button
           type="button"
