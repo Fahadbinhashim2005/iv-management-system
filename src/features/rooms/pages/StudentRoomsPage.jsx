@@ -128,14 +128,16 @@ export default function StudentRoomsPage() {
       : null;
 
   const activeStay = grid?.stay || stays.find((s) => s.id === selectedStayId) || null;
-  const activeHotelAddress = activeStay?.address || activeStay?.location || '';
+  const activeHotelAddress = (activeStay?.address || activeStay?.location || '').trim();
+  const isRawLocationUrl = /^https?:\/\//i.test(activeHotelAddress);
   const activeHotelMapsUrl = /^https?:\/\//i.test(activeStay?.location || '')
-    ? activeStay.location
+    ? activeStay.location.trim()
     : activeHotelAddress
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
           [activeStay?.name, activeHotelAddress].filter(Boolean).join(', ')
         )}`
       : '';
+  const activeHotelLocationLabel = isRawLocationUrl ? 'View on Google Maps' : activeHotelAddress;
 
   return (
     <div className="space-y-5">
@@ -152,23 +154,19 @@ export default function StudentRoomsPage() {
             Pick your room on the live grid. Your selection is saved instantly.
           </p>
           {activeStay && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-emerald-900">
+            <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs text-emerald-900">
               <span className="font-extrabold">{activeStay.name}</span>
-              {activeHotelAddress && (
-                <span className="inline-flex items-center gap-1 text-gray-600">
-                  <MapPin size={12} className="shrink-0 text-emerald-700" />
-                  <span>{activeHotelAddress}</span>
-                </span>
-              )}
               {activeHotelMapsUrl && (
                 <a
                   href={activeHotelMapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                  title="Open hotel location in Google Maps"
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80 transition hover:bg-emerald-100 hover:text-emerald-950"
                 >
-                  <span>Open in Maps</span>
-                  <ExternalLink size={11} />
+                  <MapPin size={12} className="shrink-0 text-emerald-700" />
+                  <span>{activeHotelLocationLabel}</span>
+                  <ExternalLink size={11} className="shrink-0 opacity-75" />
                 </a>
               )}
             </div>
