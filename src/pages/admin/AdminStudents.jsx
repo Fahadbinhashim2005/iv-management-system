@@ -385,8 +385,8 @@ export default function AdminStudents() {
       "student_bulk_import_template.csv",
       ["full_name", "username", "roll_no", "gender", "department", "batch", "phone"],
       [
-        ["Aarav Menon", "aarav.cs23", "MGP23CS014", "male", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543210"],
-        ["Ananya Nair", "ananya.cs23", "MGP23CS015", "female", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543211"],
+        ["Aarav Menon", "aarav-menon", "MGP23CS014", "male", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543210"],
+        ["Ananya Nair", "ananya-nair", "MGP23CS015", "female", "Computer Science & Engineering", "Batch 2023-27", "+91 9876543211"],
       ]
     );
     toast.success("Downloaded sample CSV template.");
@@ -1063,7 +1063,7 @@ export default function AdminStudents() {
                     required
                     value={formData.username}
                     onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                    placeholder="e.g. mgp23cs023"
+                    placeholder="e.g. a-man-govind"
                     autoCapitalize="none"
                     spellCheck={false}
                     className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"

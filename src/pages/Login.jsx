@@ -266,7 +266,7 @@ function Login() {
                                 required
                                 value={username}
                                 onChange={(e) => setUsername(e.target.value)}
-                                placeholder="Username (e.g. mgp23cs023)"
+                                placeholder="Username (e.g. a-man-govind)"
                                 autoComplete="username"
                                 autoCapitalize="none"
                                 spellCheck={false}

@@ -7,16 +7,16 @@ export const INTERNAL_AUTH_EMAIL_DOMAIN = 'users.ivconnect.app';
 
 export const USERNAME_RULES = [
   '3 to 30 characters long',
-  'Lowercase letters (a–z), numbers (0–9), dots (.), and underscores (_) only',
+  'Lowercase letters (a–z), numbers (0–9), hyphens (-), dots (.), and underscores (_) only',
   'Must start and end with a letter or number',
-  'No spaces, @ symbols, or consecutive dots (..) / underscores (__)',
+  'No spaces, @ symbols, or consecutive punctuation (--, .., __)',
   'Must be unique across all users',
 ];
 
 export const USERNAME_RULES_SUMMARY =
-  '3–30 chars • letters a–z, numbers 0–9, . and _ • start/end with letter or number • no spaces or @';
+  '3–30 chars • letters a–z, numbers 0–9, -, . and _ • start/end with letter or number • no spaces or @';
 
-const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._]{1,28}[a-z0-9])$/;
+const USERNAME_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{1,28}[a-z0-9])$/;
 
 /**
  * Normalize raw user input to canonical lowercase trimmed username.
@@ -49,11 +49,11 @@ export function validateUsername(raw) {
       error: 'Username cannot contain spaces or @ symbols.',
     };
   }
-  if (/[^a-z0-9._]/.test(normalized)) {
+  if (/[^a-z0-9._-]/.test(normalized)) {
     return {
       valid: false,
       normalized,
-      error: 'Username can only contain letters (a-z), numbers (0-9), dots (.), and underscores (_).',
+      error: 'Username can only contain letters (a-z), numbers (0-9), hyphens (-), dots (.), and underscores (_).',
     };
   }
   if (!/^[a-z0-9]/.test(normalized) || !/[a-z0-9]$/.test(normalized)) {
@@ -63,11 +63,11 @@ export function validateUsername(raw) {
       error: 'Username must start and end with a letter or number.',
     };
   }
-  if (/(\.\.|__|_\.|\._)/.test(normalized)) {
+  if (/[._-]{2}/.test(normalized)) {
     return {
       valid: false,
       normalized,
-      error: 'Username cannot contain consecutive dots or underscores (e.g. .., __, ._).',
+      error: 'Username cannot contain consecutive hyphens, dots, or underscores (e.g. --, .., __).',
     };
   }
   if (!USERNAME_PATTERN.test(normalized)) {
@@ -92,17 +92,16 @@ export function deriveUsernameFromEmail(emailOrUsername) {
 
   let local = raw.includes('@') ? raw.split('@')[0] : raw;
   local = local
-    .replace(/[^a-z0-9._]+/g, '_')
-    .replace(/\.{2,}/g, '.')
-    .replace(/_{2,}/g, '_')
-    .replace(/(\._|_\.)/g, '_')
-    .replace(/^[._]+|[._]+$/g, '');
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/([._-])\1+/g, '$1')
+    .replace(/([._-])[._-]+/g, '$1')
+    .replace(/^[._-]+|[._-]+$/g, '');
 
   if (local.length < 3) {
     local = `${local || 'usr'}${'000'.slice(local.length || 0)}`;
   }
   if (local.length > 30) {
-    local = local.slice(0, 30).replace(/[._]+$/g, '') || local.slice(0, 30);
+    local = local.slice(0, 30).replace(/[._-]+$/g, '') || local.slice(0, 30);
   }
   return local;
 }
@@ -125,7 +124,7 @@ export function formatDisplayNameFromUsername(username) {
   const clean = normalizeUsername(username);
   if (!clean) return 'User';
   return clean
-    .split(/[._]+/)
+    .split(/[._-]+/)
     .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');

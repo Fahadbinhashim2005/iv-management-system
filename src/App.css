@@ -253,6 +253,7 @@
     font-size: 0.9rem;
     font-weight: 600;
 }
+.login-form input#username,
 .login-form input[type="email"],
 .login-form input[type="password"] {
     width: 100%;
@@ -268,11 +269,20 @@
                 background 0.25s ease,
                 box-shadow 0.25s ease;
 }
+.login-form input#password {
+    padding-right: 46px;
+}
+.login-form input#password[type="text"] {
+    color: #ffffff;
+    padding: 0 46px 0 46px;
+}
+.login-form input#username::placeholder,
 .login-form input[type="email"]::placeholder,
 .login-form input[type="password"]::placeholder {
     color: #84938b;
     font-weight: 700;
 }
+.login-form input#username:focus,
 .login-form input[type="email"]:focus,
 .login-form input[type="password"]:focus {
     background: #ffffff;

@@ -5,9 +5,9 @@
 --
 -- Username rules:
 --   1. 3 to 30 characters long
---   2. Lowercase letters (a-z), numbers (0-9), dots (.), and underscores (_) only
+--   2. Lowercase letters (a-z), numbers (0-9), hyphens (-), dots (.), and underscores (_) only
 --   3. Must start and end with a letter or number
---   4. No spaces, @ symbols, or consecutive dots/underscores (.., __, ._, _.)
+--   4. No spaces, @ symbols, or consecutive punctuation (--, .., __)
 --   5. Unique across all users (case-insensitive)
 -- ==============================================================================
 
@@ -25,18 +25,16 @@ BEGIN
     v_clean := split_part(v_clean, '@', 1);
   END IF;
 
-  v_clean := regexp_replace(v_clean, '[^a-z0-9._]+', '_', 'g');
-  v_clean := regexp_replace(v_clean, '\.{2,}', '.', 'g');
-  v_clean := regexp_replace(v_clean, '_{2,}', '_', 'g');
-  v_clean := regexp_replace(v_clean, '(\._|_\.)', '_', 'g');
-  v_clean := regexp_replace(v_clean, '^[._]+|[._]+$', '', 'g');
+  v_clean := regexp_replace(v_clean, '[^a-z0-9._-]+', '-', 'g');
+  v_clean := regexp_replace(v_clean, '[._-]{2,}', '-', 'g');
+  v_clean := regexp_replace(v_clean, '^[._-]+|[._-]+$', '', 'g');
 
   IF length(v_clean) < 3 THEN
     v_clean := coalesce(nullif(v_clean, ''), 'usr') || substr('000', 1, 3 - length(coalesce(nullif(v_clean, ''), 'usr')));
   END IF;
 
   IF length(v_clean) > 30 THEN
-    v_clean := regexp_replace(substr(v_clean, 1, 30), '[._]+$', '', 'g');
+    v_clean := regexp_replace(substr(v_clean, 1, 30), '[._-]+$', '', 'g');
   END IF;
 
   IF length(v_clean) < 3 THEN
@@ -66,7 +64,7 @@ BEGIN
       CASE WHEN lower(coalesce(email, '')) = 'admin@college.edu' OR role::text = 'admin' THEN 0 ELSE 1 END,
       created_at ASC
   LOOP
-    IF rec.username IS NOT NULL AND rec.username ~ '^[a-z0-9][a-z0-9._]{1,28}[a-z0-9]$' AND rec.username !~ '(\.\.|__|_\.|\._)' THEN
+    IF rec.username IS NOT NULL AND rec.username ~ '^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$' AND rec.username !~ '[._-]{2}' THEN
       v_candidate := lower(rec.username);
     ELSIF lower(coalesce(rec.email, '')) = 'admin@college.edu' THEN
       v_candidate := 'admin';
@@ -75,7 +73,7 @@ BEGIN
     END IF;
 
     v_base := substr(v_candidate, 1, 24);
-    v_base := regexp_replace(v_base, '[._]+$', '', 'g');
+    v_base := regexp_replace(v_base, '[._-]+$', '', 'g');
     IF length(v_base) < 3 THEN
       v_base := 'usr';
     END IF;
@@ -107,8 +105,8 @@ ALTER TABLE public.profiles
 ALTER TABLE public.profiles
   ADD CONSTRAINT profiles_username_format_chk
   CHECK (
-    username ~ '^[a-z0-9][a-z0-9._]{1,28}[a-z0-9]$'
-    AND username !~ '(\.\.|__|_\.|\._)'
+    username ~ '^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$'
+    AND username !~ '[._-]{2}'
   );
 
 ALTER TABLE public.profiles
@@ -141,7 +139,7 @@ BEGIN
   );
   v_username := public.sanitize_username_candidate(v_raw_username);
   v_base := substr(v_username, 1, 24);
-  v_base := regexp_replace(v_base, '[._]+$', '', 'g');
+  v_base := regexp_replace(v_base, '[._-]+$', '', 'g');
   IF length(v_base) < 3 THEN
     v_base := 'usr';
   END IF;

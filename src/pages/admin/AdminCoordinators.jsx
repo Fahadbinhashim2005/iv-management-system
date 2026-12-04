@@ -765,7 +765,7 @@ export default function AdminCoordinators() {
                     required
                     value={formData.username}
                     onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                    placeholder="e.g. prof.anitha"
+                    placeholder="e.g. prof-anitha"
                     autoCapitalize="none"
                     spellCheck={false}
                     className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"

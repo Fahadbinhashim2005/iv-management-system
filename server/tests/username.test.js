@@ -20,7 +20,7 @@ async function startTestServer(app) {
 
 describe('Username validation & auth endpoints', () => {
   it('accepts valid usernames and normalizes uppercase to lowercase', () => {
-    for (const sample of ['admin', 'MGP23CS023', 'fahad.hashim', 'prof_anitha', 'a1b', 'student_2026_1']) {
+    for (const sample of ['admin', 'a-man-govind', 'MGP23CS023', 'fahad.hashim', 'prof_anitha', 'a1b', 'student-2026_1']) {
       const res = validateUsername(sample);
       assert.equal(res.valid, true, `Expected "${sample}" to be valid, got: ${res.error}`);
       assert.equal(res.normalized, normalizeUsername(sample));
@@ -38,13 +38,15 @@ describe('Username validation & auth endpoints', () => {
       'user name',
       '.leadingdot',
       'trailingdot.',
+      '-leadinghyphen',
+      'trailinghyphen-',
       '_leadingunderscore',
       'trailingunderscore_',
+      'double--hyphen',
       'double..dot',
       'double__under',
       'dot._under',
       'under_.dot',
-      'user-hyphen',
       'user$symbol',
     ];
 
@@ -56,9 +58,10 @@ describe('Username validation & auth endpoints', () => {
   });
 
   it('maps usernames cleanly to internal auth emails and display names', () => {
-    assert.equal(toInternalAuthEmail('mgp23cs023'), `mgp23cs023@${INTERNAL_AUTH_EMAIL_DOMAIN}`);
+    assert.equal(toInternalAuthEmail('a-man-govind'), `a-man-govind@${INTERNAL_AUTH_EMAIL_DOMAIN}`);
     assert.equal(deriveUsernameFromEmail('admin@college.edu'), 'admin');
     assert.equal(deriveUsernameFromEmail('Fahad.Bin@saintgits.org'), 'fahad.bin');
+    assert.equal(formatDisplayNameFromUsername('a-man-govind'), 'A Man Govind');
     assert.equal(formatDisplayNameFromUsername('prof.anitha_menon'), 'Prof Anitha Menon');
     assert.equal(getProfileUsername({ username: 'fahad23', email: 'other@x.com' }), 'fahad23');
     assert.equal(getProfileUsername({ email: 'admin@college.edu' }), 'admin');
