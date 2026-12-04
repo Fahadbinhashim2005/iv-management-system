@@ -289,6 +289,15 @@
     border-color: #168653;
     box-shadow: 0 0 0 3px rgba(22, 134, 83, 0.12);
 }
+.login-form input#username:-webkit-autofill,
+.login-form input#username:-webkit-autofill:hover,
+.login-form input#username:-webkit-autofill:focus,
+.login-form input[type="password"]:-webkit-autofill,
+.login-form input[type="password"]:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.94) inset;
+    -webkit-text-fill-color: #022717;
+    transition: background-color 5000s ease-in-out 0s;
+}
 .password-toggle {
     position: absolute;
     right: 15px;
@@ -394,8 +403,11 @@
 }
 .request-access {
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
+    text-align: center;
+    gap: 6px;
 }
 .request-access p {
   margin: 0;
