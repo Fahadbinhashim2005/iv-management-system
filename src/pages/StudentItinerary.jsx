@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Ticket } from "lucide-react";
 import { itineraryApi } from "../features/itinerary/api/itineraryApi";
 import { useItinerary } from "../features/itinerary/hooks/useItinerary";
 import { useBusLocation } from "../features/itinerary/hooks/useBusLocation";
@@ -59,6 +61,17 @@ export default function StudentItinerary() {
       busStatus={busStatus}
       busAgeSeconds={busAgeSeconds}
       BusOverlayComponent={BusMarker}
+      topSlot={
+        <div className="flex justify-end">
+          <Link
+            to="/student/transport"
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-900/70 px-3 py-1.5 text-xs font-bold text-emerald-100 hover:bg-emerald-800 transition"
+          >
+            <Ticket size={13} />
+            <span>My Transport &amp; Ticket</span>
+          </Link>
+        </div>
+      }
       showStaffNote={false}
       emptyMessage="Itinerary not published yet"
     />

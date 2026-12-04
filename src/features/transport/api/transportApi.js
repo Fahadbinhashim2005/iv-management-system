@@ -66,10 +66,48 @@ export const transportApi = {
     });
   },
 
+  getUnitCoaches(unitId) {
+    return transportRequest(`/units/${unitId}/coaches`);
+  },
+
+  createCoach(unitId, body) {
+    return transportRequest(`/units/${unitId}/coaches`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
+  bulkCreateCoaches(unitId, bulkBody) {
+    return transportRequest(`/units/${unitId}/coaches`, {
+      method: 'POST',
+      body: JSON.stringify({ bulk: bulkBody }),
+    });
+  },
+
+  updateCoach(coachId, body) {
+    return transportRequest(`/coaches/${coachId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  },
+
+  deleteCoach(coachId) {
+    return transportRequest(`/coaches/${coachId}`, {
+      method: 'DELETE',
+    });
+  },
+
   assign(body) {
     return transportRequest('/assign', {
       method: 'POST',
       body: JSON.stringify(body),
+    });
+  },
+
+  autoAssign(body) {
+    return transportRequest('/assign', {
+      method: 'POST',
+      body: JSON.stringify({ autoAssign: true, ...body }),
     });
   },
 

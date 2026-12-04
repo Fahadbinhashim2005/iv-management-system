@@ -5,6 +5,10 @@ import { transportApi } from "../../features/transport/api/transportApi";
 import { attendanceApi } from "../../features/attendance/api/attendanceApi";
 import { tripConfig } from "../../config/tripConfig";
 import { getProfileUsername } from "../../../shared/username";
+import { validateTrackingUrl } from "../../../shared/transport";
+import { useProfile } from "../../hooks/useProfile";
+import MyTransportCard from "../../features/transport/components/MyTransportCard";
+import { downloadCoordinatorManifestPdf } from "../../features/transport/utils/ticketPdf";
 import {
   Bus,
   TrainFront,
@@ -16,14 +20,26 @@ import {
   RefreshCw,
   Loader2,
   UserCheck,
+  FileText,
+  Navigation,
+  Users,
 } from "lucide-react";
 
 export default function CoordinatorTransport() {
+  const { profile } = useProfile();
   const [selectedUnitKey, setSelectedUnitKey] = useState("");
   const [units, setUnits] = useState([]);
+  const [unallocatedList, setUnallocatedList] = useState([]);
+  const [summaryCounts, setSummaryCounts] = useState({ total: 0, allocated: 0, unallocated: 0 });
+  const [myAssignment, setMyAssignment] = useState(null);
+  const [rawUnits, setRawUnits] = useState([]);
+  const [showUnallocated, setShowUnallocated] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [manifestSearch, setManifestSearch] = useState("");
+  const [coachFilter, setCoachFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [boardingSession, setBoardingSession] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
 
@@ -33,8 +49,10 @@ export default function CoordinatorTransport() {
       setError(null);
 
       const overview = await transportApi.getOverview();
-      const rawUnits = Array.isArray(overview?.units) ? overview.units : [];
+      const loadedUnits = Array.isArray(overview?.units) ? overview.units : [];
       const participants = Array.isArray(overview?.participants) ? overview.participants : [];
+      setRawUnits(loadedUnits);
+      setMyAssignment(overview?.myAssignment || null);
 
       let activeSession = null;
       const presentUserIds = new Set();
@@ -60,7 +78,7 @@ export default function CoordinatorTransport() {
       setBoardingSession(activeSession);
 
       const unitMap = new Map();
-      for (const u of rawUnits) {
+      for (const u of loadedUnits) {
         unitMap.set(u.id, {
           key: u.id,
           id: u.id,
@@ -69,16 +87,31 @@ export default function CoordinatorTransport() {
           number: u.number,
           pickupPoint: u.departure_point || "",
           pickupTime: u.departure_time || "",
+          trackingUrl: u.tracking_url || "",
+          coaches: u.coaches || [],
+          totalSeats: u.totalSeats || 0,
           manifest: [],
         });
       }
 
+      const pendingUnallocated = [];
+      let allocatedCounter = 0;
+
       for (const p of participants) {
         const a = p.assignment;
-        if (!a) continue;
-        const mode = a.transport_mode || (a.bus_no ? "bus" : null);
-        if (!mode) continue;
+        const mode = a?.transport_mode || (a?.bus_no ? "bus" : null);
+        if (!a || !mode) {
+          pendingUnallocated.push({
+            userId: p.id,
+            role: p.role,
+            student: p.full_name,
+            roll: p.roll_no || (getProfileUsername(p) ? `@${getProfileUsername(p)}` : "--"),
+            department: p.department || "",
+          });
+          continue;
+        }
 
+        allocatedCounter += 1;
         const key =
           a.transport_unit_id ||
           `${mode}:${mode === "train" ? a.train_number || a.train_name : a.bus_number || a.bus_no || a.bus_name}`;
@@ -99,6 +132,9 @@ export default function CoordinatorTransport() {
                 : a.bus_number || a.bus_no || cfg.regNo || "",
             pickupPoint: cfg.boardingPoint || "",
             pickupTime: cfg.boardingTime || "",
+            trackingUrl: "",
+            coaches: [],
+            totalSeats: 0,
             manifest: [],
           });
         }
@@ -126,6 +162,12 @@ export default function CoordinatorTransport() {
       }));
 
       setUnits(built);
+      setUnallocatedList(pendingUnallocated);
+      setSummaryCounts({
+        total: participants.length,
+        allocated: allocatedCounter,
+        unallocated: pendingUnallocated.length,
+      });
       setSelectedUnitKey((prev) =>
         built.some((u) => u.key === prev) ? prev : built[0]?.key || ""
       );
@@ -146,22 +188,58 @@ export default function CoordinatorTransport() {
     [units, selectedUnitKey]
   );
 
+  const availableCoaches = useMemo(() => {
+    if (!currentUnit || currentUnit.mode !== "train") return [];
+    const set = new Set();
+    (currentUnit.coaches || []).forEach((c) => {
+      if (c.label) set.add(c.label);
+    });
+    currentUnit.manifest.forEach((p) => {
+      if (p.coach) set.add(p.coach);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [currentUnit]);
+
   const filteredManifest = useMemo(() => {
     if (!currentUnit) return [];
     const q = manifestSearch.trim().toLowerCase();
-    return currentUnit.manifest.filter(
-      (p) =>
-        !q ||
+    return currentUnit.manifest.filter((p) => {
+      if (coachFilter !== "all" && p.coach !== coachFilter) return false;
+      if (roleFilter !== "all" && p.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
         p.student.toLowerCase().includes(q) ||
         p.roll.toLowerCase().includes(q) ||
         p.coach.toLowerCase().includes(q) ||
         p.seat.toLowerCase().includes(q)
-    );
-  }, [currentUnit, manifestSearch]);
+      );
+    });
+  }, [currentUnit, manifestSearch, coachFilter, roleFilter]);
+
+  const filteredUnallocated = useMemo(() => {
+    const q = manifestSearch.trim().toLowerCase();
+    return unallocatedList.filter((p) => {
+      if (roleFilter !== "all" && p.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        p.student.toLowerCase().includes(q) ||
+        p.roll.toLowerCase().includes(q) ||
+        p.department.toLowerCase().includes(q)
+      );
+    });
+  }, [unallocatedList, manifestSearch, roleFilter]);
 
   const checkedInCount = currentUnit
     ? currentUnit.manifest.filter((p) => p.checkedIn).length
     : 0;
+
+  const myLinkedUnit = useMemo(
+    () => rawUnits.find((u) => u.id === myAssignment?.transport_unit_id) || null,
+    [rawUnits, myAssignment]
+  );
+
+  const unitTrackingCheck = validateTrackingUrl(currentUnit?.trackingUrl || "");
+  const hasUnitTracking = Boolean(currentUnit?.trackingUrl && unitTrackingCheck.valid);
 
   const togglePassengerCheckIn = async (passenger) => {
     if (!boardingSession?.id) return;
@@ -201,7 +279,7 @@ export default function CoordinatorTransport() {
   };
 
   const handleExportManifest = () => {
-    if (!currentUnit || currentUnit.manifest.length === 0) {
+    if (!currentUnit || filteredManifest.length === 0) {
       toast("No passengers assigned to export.", { icon: "ℹ️" });
       return;
     }
@@ -213,7 +291,7 @@ export default function CoordinatorTransport() {
     downloadCsvFile(
       `${currentUnit.name.replace(/\s+/g, "_")}_Manifest.csv`,
       headers,
-      currentUnit.manifest.map((p) =>
+      filteredManifest.map((p) =>
         currentUnit.mode === "train"
           ? [
               p.coach,
@@ -233,6 +311,15 @@ export default function CoordinatorTransport() {
       )
     );
     toast.success(`Exported ${currentUnit.name} manifest CSV.`);
+  };
+
+  const handleExportPdf = () => {
+    if (!currentUnit || filteredManifest.length === 0) {
+      toast("No passengers to export.", { icon: "ℹ️" });
+      return;
+    }
+    downloadCoordinatorManifestPdf({ unit: currentUnit, manifest: filteredManifest });
+    toast.success(`Exported ${currentUnit.name} manifest PDF.`);
   };
 
   return (
@@ -261,6 +348,51 @@ export default function CoordinatorTransport() {
         </button>
       </div>
 
+      {/* Allocated / Unallocated Counts */}
+      {!loading && !error && (
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="rounded-2xl bg-white p-3.5 shadow-xs ring-1 ring-gray-100">
+            <p className="text-[10px] font-bold uppercase text-gray-500">Total</p>
+            <p className="mt-1 text-xl font-black text-emerald-950">{summaryCounts.total}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowUnallocated(false)}
+            className={`rounded-2xl bg-white p-3.5 text-left shadow-xs ring-1 transition ${
+              !showUnallocated ? "ring-2 ring-emerald-600" : "ring-gray-100"
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase text-gray-500">Allocated</p>
+            <p className="mt-1 text-xl font-black text-emerald-700">{summaryCounts.allocated}</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowUnallocated(true)}
+            className={`rounded-2xl bg-white p-3.5 text-left shadow-xs ring-1 transition ${
+              showUnallocated ? "ring-2 ring-amber-500" : "ring-gray-100"
+            }`}
+          >
+            <p className="text-[10px] font-bold uppercase text-gray-500">Unallocated</p>
+            <p className="mt-1 text-xl font-black text-amber-600">{summaryCounts.unallocated}</p>
+          </button>
+        </div>
+      )}
+
+      {/* Coordinator's Own Ticket Card */}
+      {!loading && !error && (
+        <section className="space-y-2">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+            My Ticket
+          </h2>
+          <MyTransportCard
+            assignment={myAssignment}
+            linkedUnit={myLinkedUnit}
+            profile={profile}
+            compact
+          />
+        </section>
+      )}
+
       {loading ? (
         <div className="flex items-center justify-center gap-2 rounded-3xl bg-white p-12 text-xs font-semibold text-gray-500 shadow-sm ring-1 ring-gray-100">
           <Loader2 size={18} className="animate-spin text-emerald-700" />
@@ -276,6 +408,66 @@ export default function CoordinatorTransport() {
           >
             Retry
           </button>
+        </div>
+      ) : showUnallocated ? (
+        <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-gray-100 space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Users size={18} className="text-amber-600" />
+              <h2 className="text-base font-extrabold text-emerald-950">
+                Unallocated Participants ({filteredUnallocated.length})
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:w-52">
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={manifestSearch}
+                  onChange={(e) => setManifestSearch(e.target.value)}
+                  placeholder="Search name, roll..."
+                  className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700"
+              >
+                <option value="all">All Roles</option>
+                <option value="student">Students</option>
+                <option value="coordinator">Coordinators</option>
+              </select>
+            </div>
+          </div>
+
+          {filteredUnallocated.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 p-8 text-center text-xs text-gray-500">
+              Everyone is allocated!
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-100 rounded-2xl border border-gray-100">
+              {filteredUnallocated.map((p) => (
+                <div key={p.userId} className="flex items-center justify-between p-3 text-xs">
+                  <div>
+                    <span className="font-bold text-emerald-950">{p.student}</span>
+                    {p.role === "coordinator" && (
+                      <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-black uppercase text-amber-900">
+                        Coordinator
+                      </span>
+                    )}
+                    <p className="font-mono text-[11px] text-gray-500">
+                      {p.roll}
+                      {p.department ? ` • ${p.department}` : ""}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+                    Unallocated
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : units.length === 0 ? (
         <div className="rounded-3xl bg-white p-10 text-center shadow-sm ring-1 ring-gray-100">
@@ -297,7 +489,10 @@ export default function CoordinatorTransport() {
                   key={unit.key}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => setSelectedUnitKey(unit.key)}
+                  onClick={() => {
+                    setSelectedUnitKey(unit.key);
+                    setCoachFilter("all");
+                  }}
                   className={`w-full text-left rounded-2xl p-5 transition shadow-sm ring-1 ${
                     isSelected
                       ? "bg-emerald-800 text-white ring-emerald-800 shadow-md"
@@ -318,7 +513,9 @@ export default function CoordinatorTransport() {
                       {isTrain ? "Train" : "Bus"} {unit.number ? `• ${unit.number}` : ""}
                     </span>
                     <span className={`text-xs font-semibold ${isSelected ? "text-emerald-200" : "text-gray-500"}`}>
-                      {unit.allocated} assigned
+                      {unit.totalSeats > 0
+                        ? `${unit.allocated}/${unit.totalSeats} seats`
+                        : `${unit.allocated} assigned`}
                     </span>
                   </div>
 
@@ -343,15 +540,32 @@ export default function CoordinatorTransport() {
                     {currentUnit.mode === "train" ? <TrainFront size={24} /> : <Bus size={24} />}
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-emerald-950">
-                      {currentUnit.name}
-                    </h2>
+                    <h2 className="text-xl font-bold text-emerald-950">{currentUnit.name}</h2>
                     <p className="text-xs text-gray-500">
                       {currentUnit.mode === "train" ? "Train Number" : "Bus Number"}:{" "}
                       <strong>{currentUnit.number || "—"}</strong>
                     </p>
                   </div>
                 </div>
+
+                {currentUnit.mode === "train" && (
+                  <button
+                    type="button"
+                    disabled={!hasUnitTracking}
+                    onClick={() =>
+                      hasUnitTracking &&
+                      window.open(unitTrackingCheck.value, "_blank", "noopener,noreferrer")
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                      hasUnitTracking
+                        ? "border border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
+                        : "cursor-not-allowed border border-gray-200 bg-gray-100 text-gray-400"
+                    }`}
+                  >
+                    <Navigation size={14} />
+                    <span>{hasUnitTracking ? "Track Train" : "Tracking link not added yet"}</span>
+                  </button>
+                )}
               </div>
 
               {(currentUnit.pickupPoint || currentUnit.pickupTime) && (
@@ -387,7 +601,7 @@ export default function CoordinatorTransport() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative flex-1 sm:w-52">
+                    <div className="relative flex-1 sm:w-48">
                       <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                       <input
                         type="text"
@@ -397,6 +611,29 @@ export default function CoordinatorTransport() {
                         className="w-full rounded-xl border border-gray-200 bg-white py-2 pl-8 pr-3 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none"
                       />
                     </div>
+                    {availableCoaches.length > 0 && (
+                      <select
+                        value={coachFilter}
+                        onChange={(e) => setCoachFilter(e.target.value)}
+                        className="rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs font-bold text-gray-700"
+                      >
+                        <option value="all">All Coaches</option>
+                        {availableCoaches.map((c) => (
+                          <option key={c} value={c}>
+                            Coach {c}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <select
+                      value={roleFilter}
+                      onChange={(e) => setRoleFilter(e.target.value)}
+                      className="rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-xs font-bold text-gray-700"
+                    >
+                      <option value="all">All Roles</option>
+                      <option value="student">Students</option>
+                      <option value="coordinator">Coordinators</option>
+                    </select>
                     <button
                       type="button"
                       onClick={handleExportManifest}
@@ -405,12 +642,20 @@ export default function CoordinatorTransport() {
                       <Download size={14} className="text-emerald-700" />
                       <span>CSV</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={handleExportPdf}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      <FileText size={14} />
+                      <span>PDF</span>
+                    </button>
                   </div>
                 </div>
 
                 {filteredManifest.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50/50 p-8 text-center text-xs text-gray-500">
-                    No passengers assigned to this unit yet.
+                    No passengers match this filter.
                   </div>
                 ) : (
                   <>

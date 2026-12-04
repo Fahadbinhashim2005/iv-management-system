@@ -15,10 +15,20 @@ import {
   Loader2,
   UserCheck,
   AlertCircle,
+  Settings2,
+  ExternalLink,
+  Sparkles,
 } from "lucide-react";
 import { transportApi } from "../../features/transport/api/transportApi";
 import { downloadCsvFile } from "../../lib/exportUtils";
 import { getProfileUsername } from "../../../shared/username";
+import {
+  isValidCoachLabel,
+  normalizeCoachLabel,
+  validateTrackingUrl,
+} from "../../../shared/transport";
+import CoachManagerModal from "../../features/transport/components/CoachManagerModal";
+import SeatPickerModal from "../../features/transport/components/SeatPickerModal";
 
 const EMPTY_UNIT_FORM = {
   id: null,
@@ -27,21 +37,10 @@ const EMPTY_UNIT_FORM = {
   number: "",
   departurePoint: "",
   departureTime: "",
+  trackingUrl: "",
   notes: "",
-};
-
-const EMPTY_ASSIGN_FORM = {
-  userId: "",
-  personName: "",
-  personRole: "student",
-  mode: "train",
-  unitId: "",
-  trainName: "",
-  trainNumber: "",
-  coachNumber: "",
-  busName: "",
-  busNumber: "",
-  seatNo: "",
+  busSeatCount: "",
+  coaches: [{ label: "", coachClass: "", seatCount: "72", useBerths: true }],
 };
 
 export default function AdminTransport() {
@@ -51,6 +50,7 @@ export default function AdminTransport() {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [schemaError, setSchemaError] = useState("");
+  const [coachesSchemaReady, setCoachesSchemaReady] = useState(true);
 
   // Filters & Selection
   const [search, setSearch] = useState("");
@@ -60,6 +60,7 @@ export default function AdminTransport() {
 
   // Bulk assign bar
   const [bulkUnitId, setBulkUnitId] = useState("");
+  const [bulkCoachId, setBulkCoachId] = useState("");
   const [bulkCoach, setBulkCoach] = useState("");
   const [bulkStartSeat, setBulkStartSeat] = useState("");
 
@@ -67,7 +68,8 @@ export default function AdminTransport() {
   const [unitModalOpen, setUnitModalOpen] = useState(false);
   const [unitForm, setUnitForm] = useState(EMPTY_UNIT_FORM);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
-  const [assignForm, setAssignForm] = useState(EMPTY_ASSIGN_FORM);
+  const [assignParticipant, setAssignParticipant] = useState(null);
+  const [coachManagerUnit, setCoachManagerUnit] = useState(null);
 
   const loadOverview = useCallback(async (isManual = false) => {
     try {
@@ -77,6 +79,7 @@ export default function AdminTransport() {
       const data = await transportApi.getOverview();
       setUnits(Array.isArray(data?.units) ? data.units : []);
       setParticipants(Array.isArray(data?.participants) ? data.participants : []);
+      setCoachesSchemaReady(data?.coachesSchemaReady !== false);
     } catch (err) {
       const msg = err?.message || "Failed to load transport data.";
       if (/12_transport_allocation/i.test(msg)) {
@@ -156,7 +159,11 @@ export default function AdminTransport() {
   }, [participants, search, tab, unitFilterId]);
 
   const openCreateUnit = (defaultMode = "train") => {
-    setUnitForm({ ...EMPTY_UNIT_FORM, mode: defaultMode });
+    setUnitForm({
+      ...EMPTY_UNIT_FORM,
+      mode: defaultMode,
+      coaches: [{ label: "", coachClass: "", seatCount: "72", useBerths: true }],
+    });
     setUnitModalOpen(true);
   };
 
@@ -168,7 +175,10 @@ export default function AdminTransport() {
       number: u.number || "",
       departurePoint: u.departure_point || "",
       departureTime: u.departure_time || "",
+      trackingUrl: u.tracking_url || "",
       notes: u.notes || "",
+      busSeatCount: "",
+      coaches: [],
     });
     setUnitModalOpen(true);
   };
@@ -179,6 +189,54 @@ export default function AdminTransport() {
       toast.error("Please fill both name and number.");
       return;
     }
+
+    const trackingCheck = validateTrackingUrl(unitForm.trackingUrl);
+    if (!trackingCheck.valid) {
+      toast.error(trackingCheck.error);
+      return;
+    }
+
+    let initialCoaches = [];
+    if (!unitForm.id && unitForm.mode === "train") {
+      const nonEmptyRows = (unitForm.coaches || []).filter(
+        (c) => String(c.label || "").trim() !== ""
+      );
+      const seen = new Set();
+      for (const row of nonEmptyRows) {
+        const cleanLabel = normalizeCoachLabel(row.label);
+        if (!isValidCoachLabel(cleanLabel)) {
+          toast.error("Coach number must be alphanumeric (e.g. S1, B2, A1).");
+          return;
+        }
+        if (seen.has(cleanLabel)) {
+          toast.error(`Duplicate coach number "${cleanLabel}".`);
+          return;
+        }
+        seen.add(cleanLabel);
+        const sc = Number(row.seatCount);
+        if (!Number.isInteger(sc) || sc < 1 || sc > 200) {
+          toast.error(`Seat count for coach ${cleanLabel} must be between 1 and 200.`);
+          return;
+        }
+        initialCoaches.push({
+          label: cleanLabel,
+          coachClass: String(row.coachClass || "").trim() || null,
+          seatCount: sc,
+          useBerths: Boolean(row.useBerths),
+        });
+      }
+    }
+
+    let cleanBusSeatCount = null;
+    if (!unitForm.id && unitForm.mode === "bus" && String(unitForm.busSeatCount || "").trim() !== "") {
+      const sc = Number(unitForm.busSeatCount);
+      if (!Number.isInteger(sc) || sc < 1 || sc > 200) {
+        toast.error("Bus seat count must be between 1 and 200.");
+        return;
+      }
+      cleanBusSeatCount = sc;
+    }
+
     try {
       setSaving(true);
       if (unitForm.id) {
@@ -187,6 +245,7 @@ export default function AdminTransport() {
           number: unitForm.number.trim(),
           departurePoint: unitForm.departurePoint.trim(),
           departureTime: unitForm.departureTime.trim(),
+          trackingUrl: unitForm.trackingUrl.trim(),
           notes: unitForm.notes.trim(),
         });
         toast.success(`Updated ${unitForm.mode === "train" ? "Train" : "Bus"} "${unitForm.name.trim()}".`);
@@ -197,7 +256,10 @@ export default function AdminTransport() {
           number: unitForm.number.trim(),
           departurePoint: unitForm.departurePoint.trim(),
           departureTime: unitForm.departureTime.trim(),
+          trackingUrl: unitForm.trackingUrl.trim(),
           notes: unitForm.notes.trim(),
+          coaches: initialCoaches,
+          busSeatCount: cleanBusSeatCount,
         });
         toast.success(`Added ${unitForm.mode === "train" ? "Train" : "Bus"} "${unitForm.name.trim()}".`);
       }
@@ -228,95 +290,8 @@ export default function AdminTransport() {
   };
 
   const openAssignModal = (p) => {
-    const a = p.assignment;
-    const inferredMode =
-      a?.transport_mode ||
-      (units.find((u) => u.mode === "train") ? "train" : "bus");
-    const defaultUnit =
-      units.find((u) => u.id === a?.transport_unit_id) ||
-      units.find((u) => u.mode === inferredMode) ||
-      null;
-
-    setAssignForm({
-      userId: p.id,
-      personName: p.full_name,
-      personRole: p.role,
-      mode: inferredMode,
-      unitId: a?.transport_unit_id || defaultUnit?.id || "",
-      trainName: a?.train_name || (inferredMode === "train" ? defaultUnit?.name || "" : ""),
-      trainNumber: a?.train_number || (inferredMode === "train" ? defaultUnit?.number || "" : ""),
-      coachNumber: a?.coach_number || "",
-      busName: a?.bus_name || (inferredMode === "bus" ? defaultUnit?.name || "" : ""),
-      busNumber: a?.bus_number || a?.bus_no || (inferredMode === "bus" ? defaultUnit?.number || "" : ""),
-      seatNo: a?.seat_no || "",
-    });
+    setAssignParticipant(p);
     setAssignModalOpen(true);
-  };
-
-  const handleModeSwitchInModal = (nextMode) => {
-    const firstUnit = units.find((u) => u.mode === nextMode);
-    setAssignForm((prev) => ({
-      ...prev,
-      mode: nextMode,
-      unitId: firstUnit?.id || "",
-      trainName: nextMode === "train" ? firstUnit?.name || prev.trainName : "",
-      trainNumber: nextMode === "train" ? firstUnit?.number || prev.trainNumber : "",
-      busName: nextMode === "bus" ? firstUnit?.name || prev.busName : "",
-      busNumber: nextMode === "bus" ? firstUnit?.number || prev.busNumber : "",
-    }));
-  };
-
-  const handleUnitSelectInModal = (uid) => {
-    const u = units.find((item) => item.id === uid);
-    setAssignForm((prev) => ({
-      ...prev,
-      unitId: uid,
-      ...(u
-        ? u.mode === "train"
-          ? { mode: "train", trainName: u.name, trainNumber: u.number }
-          : { mode: "bus", busName: u.name, busNumber: u.number }
-        : {}),
-    }));
-  };
-
-  const handleSaveAssignment = async (e) => {
-    e.preventDefault();
-    if (assignForm.mode === "train") {
-      if (
-        !assignForm.trainName.trim() ||
-        !assignForm.trainNumber.trim() ||
-        !assignForm.coachNumber.trim() ||
-        !assignForm.seatNo.trim()
-      ) {
-        toast.error("For Train, Train Name, Train Number, Coach Number, and Seat Number are all required.");
-        return;
-      }
-    } else if (!assignForm.busName.trim() || !assignForm.busNumber.trim()) {
-      toast.error("For Bus, Bus Name and Bus Number are required.");
-      return;
-    }
-
-    try {
-      setSaving(true);
-      await transportApi.assign({
-        userId: assignForm.userId,
-        unitId: assignForm.unitId || undefined,
-        mode: assignForm.mode,
-        trainName: assignForm.trainName.trim(),
-        trainNumber: assignForm.trainNumber.trim(),
-        coachNumber: assignForm.coachNumber.trim(),
-        busName: assignForm.busName.trim(),
-        busNumber: assignForm.busNumber.trim(),
-        seatNo: assignForm.seatNo.trim(),
-      });
-      toast.success(`Saved ${assignForm.mode} allocation for ${assignForm.personName}.`);
-      setAssignModalOpen(false);
-      await loadOverview(true);
-    } catch (err) {
-      toast.error(err?.message || "Failed to save assignment.");
-    } finally {
-      setSaving(false);
-    }
   };
 
   const handleClearAssignment = async (p) => {
@@ -334,6 +309,9 @@ export default function AdminTransport() {
   };
 
   const selectedBulkUnit = units.find((u) => u.id === bulkUnitId) || null;
+  const bulkHasStructuredCoaches = Boolean(
+    selectedBulkUnit && coachesSchemaReady && selectedBulkUnit.coaches?.length > 0
+  );
 
   const handleBulkAssign = async () => {
     if (selectedIds.length === 0) return;
@@ -342,14 +320,64 @@ export default function AdminTransport() {
       return;
     }
 
+    if (bulkHasStructuredCoaches) {
+      const targetCoach = selectedBulkUnit.coaches.find((c) => c.id === bulkCoachId) || null;
+      const availableSeats = targetCoach
+        ? (Number(targetCoach.seat_count) || 0) - (Number(targetCoach.allocatedCount) || 0)
+        : (Number(selectedBulkUnit.totalSeats) || 0) - (Number(selectedBulkUnit.allocatedSeats) || 0);
+
+      if (availableSeats < selectedIds.length) {
+        toast.error(
+          `Only ${Math.max(0, availableSeats)} free seat(s) available in ${
+            targetCoach ? `Coach ${targetCoach.label}` : selectedBulkUnit.name
+          }, but ${selectedIds.length} selected.`
+        );
+        return;
+      }
+
+      const scopeLabel = targetCoach
+        ? `Coach ${targetCoach.label}`
+        : `all coaches in order (${selectedBulkUnit.coaches.map((c) => c.label).join(", ")})`;
+      if (
+        !window.confirm(
+          `Auto-assign ${selectedIds.length} participant(s) to the next available seats in ${selectedBulkUnit.name} (${scopeLabel})?`
+        )
+      ) {
+        return;
+      }
+
+      try {
+        setSaving(true);
+        await transportApi.autoAssign({
+          unitId: selectedBulkUnit.id,
+          coachId: bulkCoachId || undefined,
+          userIds: selectedIds,
+        });
+        toast.success(`Auto-assigned ${selectedIds.length} participant(s) to ${selectedBulkUnit.name}.`);
+        setSelectedIds([]);
+        setBulkCoachId("");
+        await loadOverview(true);
+      } catch (err) {
+        toast.error(err?.message || "Auto-assignment failed.");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (selectedBulkUnit.mode === "train") {
-      if (!bulkCoach.trim() || !bulkStartSeat.trim()) {
-        toast.error("For bulk Train assignment, enter Coach Number and Starting Seat Number.");
+      if (coachesSchemaReady) {
+        toast.error("Add coaches first to this train before bulk assigning seats.");
+        return;
+      }
+      const cleanCoach = normalizeCoachLabel(bulkCoach);
+      if (!isValidCoachLabel(cleanCoach) || !bulkStartSeat.trim()) {
+        toast.error("Enter an alphanumeric Coach Number (e.g. B3) and Starting Seat Number.");
         return;
       }
       const startNum = Number(bulkStartSeat.trim());
       if (!Number.isFinite(startNum) || startNum < 1) {
-        toast.error("Starting Seat Number must be a positive number for bulk assignment (e.g. 1).");
+        toast.error("Starting Seat Number must be a positive number (e.g. 1).");
         return;
       }
       const assignments = selectedIds.map((userId, idx) => ({
@@ -358,7 +386,7 @@ export default function AdminTransport() {
         mode: "train",
         trainName: selectedBulkUnit.name,
         trainNumber: selectedBulkUnit.number,
-        coachNumber: bulkCoach.trim(),
+        coachNumber: cleanCoach,
         seatNo: String(startNum + idx),
       }));
       try {
@@ -511,6 +539,18 @@ export default function AdminTransport() {
         </div>
       )}
 
+      {!schemaError && !coachesSchemaReady && (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <AlertCircle size={18} className="shrink-0 text-amber-700 mt-0.5" />
+          <div>
+            <p className="font-extrabold">Coaches &amp; tracking SQL migration pending</p>
+            <p className="mt-0.5 text-amber-900">
+              Run <code>database/20_transport_coaches_seats.sql</code> in Supabase SQL Editor to enable train coaches, seat maps, and tracking links.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-4 gap-2 sm:gap-3">
         <div className="rounded-2xl bg-white p-3 sm:p-4 shadow-xs ring-1 ring-gray-100">
@@ -603,14 +643,51 @@ export default function AdminTransport() {
                           {u.name}
                         </h3>
                         <p className="text-[11px] text-gray-500">
-                          {passengerCount} assigned
+                          {u.totalSeats > 0
+                            ? `${passengerCount}/${u.totalSeats} seats allocated`
+                            : `${passengerCount} assigned`}
                           {u.departure_point ? ` • ${u.departure_point}` : ""}
                           {u.departure_time ? ` (${u.departure_time})` : ""}
                         </p>
+                        {isTrain && u.coaches?.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {u.coaches.map((c) => (
+                              <span
+                                key={c.id}
+                                className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-800"
+                              >
+                                {c.label} ({c.allocatedCount || 0}/{c.seat_count})
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </button>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      {isTrain && coachesSchemaReady && (
+                        <button
+                          type="button"
+                          onClick={() => setCoachManagerUnit(u)}
+                          title="Manage Coaches & Seats"
+                          aria-label={`Manage coaches for ${u.name}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                        >
+                          <Settings2 size={12} />
+                          <span>Coaches</span>
+                        </button>
+                      )}
+                      {u.tracking_url && (
+                        <a
+                          href={u.tracking_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open Where Is My Train tracking link"
+                          className="rounded-lg p-1.5 text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <ExternalLink size={14} />
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditUnit(u)}
@@ -655,7 +732,10 @@ export default function AdminTransport() {
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
             <select
               value={bulkUnitId}
-              onChange={(e) => setBulkUnitId(e.target.value)}
+              onChange={(e) => {
+                setBulkUnitId(e.target.value);
+                setBulkCoachId("");
+              }}
               className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-950"
             >
               <option value="">Choose Train or Bus...</option>
@@ -666,28 +746,47 @@ export default function AdminTransport() {
               ))}
             </select>
 
-            {selectedBulkUnit?.mode === "train" && (
-              <input
-                type="text"
-                value={bulkCoach}
-                onChange={(e) => setBulkCoach(e.target.value)}
-                placeholder="Coach No. * (e.g. B3)"
-                className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold"
-              />
-            )}
+            {bulkHasStructuredCoaches ? (
+              selectedBulkUnit?.mode === "train" && (
+                <select
+                  value={bulkCoachId}
+                  onChange={(e) => setBulkCoachId(e.target.value)}
+                  className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-950"
+                >
+                  <option value="">All coaches in order</option>
+                  {selectedBulkUnit.coaches.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Coach {c.label} ({c.allocatedCount || 0}/{c.seat_count} filled)
+                    </option>
+                  ))}
+                </select>
+              )
+            ) : (
+              <>
+                {selectedBulkUnit?.mode === "train" && !coachesSchemaReady && (
+                  <input
+                    type="text"
+                    value={bulkCoach}
+                    onChange={(e) => setBulkCoach(e.target.value.toUpperCase())}
+                    placeholder="Coach No. * (e.g. B3)"
+                    className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-bold uppercase"
+                  />
+                )}
 
-            {selectedBulkUnit && (
-              <input
-                type="text"
-                value={bulkStartSeat}
-                onChange={(e) => setBulkStartSeat(e.target.value)}
-                placeholder={
-                  selectedBulkUnit.mode === "train"
-                    ? "Start Seat No. * (e.g. 1)"
-                    : "Start Seat No. (Optional)"
-                }
-                className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold"
-              />
+                {selectedBulkUnit && (selectedBulkUnit.mode === "bus" || !coachesSchemaReady) && (
+                  <input
+                    type="text"
+                    value={bulkStartSeat}
+                    onChange={(e) => setBulkStartSeat(e.target.value)}
+                    placeholder={
+                      selectedBulkUnit.mode === "train"
+                        ? "Start Seat No. * (e.g. 1)"
+                        : "Start Seat No. (Optional)"
+                    }
+                    className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold"
+                  />
+                )}
+              </>
             )}
 
             <button
@@ -696,8 +795,12 @@ export default function AdminTransport() {
               onClick={handleBulkAssign}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
             >
-              <CheckCircle2 size={14} />
-              <span>Assign {selectedIds.length} Selected</span>
+              {bulkHasStructuredCoaches ? <Sparkles size={14} /> : <CheckCircle2 size={14} />}
+              <span>
+                {bulkHasStructuredCoaches
+                  ? `Auto-Assign ${selectedIds.length} Selected`
+                  : `Assign ${selectedIds.length} Selected`}
+              </span>
             </button>
           </div>
         </div>
@@ -886,7 +989,7 @@ export default function AdminTransport() {
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
           <form
             onSubmit={handleSaveUnit}
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-lg font-black text-emerald-950">
@@ -986,6 +1089,171 @@ export default function AdminTransport() {
               </div>
             </div>
 
+            {/* Tracking Link */}
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                Tracking Link{" "}
+                <span className="font-normal text-gray-400">(Where Is My Train share link)</span>
+              </label>
+              <input
+                type="url"
+                value={unitForm.trackingUrl}
+                onChange={(e) =>
+                  setUnitForm((f) => ({ ...f, trackingUrl: e.target.value }))
+                }
+                placeholder="https://whereismytrain.in/..."
+                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
+              />
+              <p className="mt-1 text-[11px] text-gray-500">
+                Paste the share link from Where Is My Train (must start with https://).
+              </p>
+            </div>
+
+            {/* Initial Coaches & Seats (Train create) */}
+            {!unitForm.id && unitForm.mode === "train" && coachesSchemaReady && (
+              <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-extrabold text-emerald-950">
+                      Coaches &amp; Seats
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      Coach number is alphanumeric (e.g. S1, B2, A1). Seats are generated 1..N.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setUnitForm((f) => ({
+                        ...f,
+                        coaches: [
+                          ...(f.coaches || []),
+                          { label: "", coachClass: "", seatCount: "72", useBerths: true },
+                        ],
+                      }))
+                    }
+                    className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-50"
+                  >
+                    <Plus size={12} /> Add Coach
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {(unitForm.coaches || []).map((row, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-12 items-center gap-2 rounded-xl bg-white p-2 ring-1 ring-gray-100"
+                    >
+                      <div className="col-span-4">
+                        <input
+                          type="text"
+                          value={row.label}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setUnitForm((f) => ({
+                              ...f,
+                              coaches: f.coaches.map((item, i) =>
+                                i === idx ? { ...item, label: val } : item
+                              ),
+                            }));
+                          }}
+                          placeholder="Coach No. (S1)"
+                          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-bold uppercase"
+                        />
+                      </div>
+                      <div className="col-span-3">
+                        <input
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={row.seatCount}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setUnitForm((f) => ({
+                              ...f,
+                              coaches: f.coaches.map((item, i) =>
+                                i === idx ? { ...item, seatCount: val } : item
+                              ),
+                            }));
+                          }}
+                          placeholder="Seats"
+                          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-semibold"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <input
+                          type="text"
+                          value={row.coachClass}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setUnitForm((f) => ({
+                              ...f,
+                              coaches: f.coaches.map((item, i) =>
+                                i === idx ? { ...item, coachClass: val } : item
+                              ),
+                            }));
+                          }}
+                          placeholder="SL"
+                          className="w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-semibold uppercase"
+                        />
+                      </div>
+                      <label className="col-span-2 flex items-center justify-center gap-1 text-[10px] font-bold text-gray-600 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(row.useBerths)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setUnitForm((f) => ({
+                              ...f,
+                              coaches: f.coaches.map((item, i) =>
+                                i === idx ? { ...item, useBerths: checked } : item
+                              ),
+                            }));
+                          }}
+                        />
+                        <span>Berth</span>
+                      </label>
+                      <div className="col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUnitForm((f) => ({
+                              ...f,
+                              coaches: f.coaches.filter((_, i) => i !== idx),
+                            }))
+                          }
+                          aria-label="Remove coach row"
+                          className="rounded-lg p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Optional Seat Count for Bus create */}
+            {!unitForm.id && unitForm.mode === "bus" && coachesSchemaReady && (
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Seat Count <span className="font-normal text-gray-400">(Optional — leave blank for open seating)</span>
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={unitForm.busSeatCount}
+                  onChange={(e) =>
+                    setUnitForm((f) => ({ ...f, busSeatCount: e.target.value }))
+                  }
+                  placeholder="e.g. 45"
+                  className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
+                />
+              </div>
+            )}
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1006,212 +1274,27 @@ export default function AdminTransport() {
         </div>
       )}
 
-      {/* Assign / Edit Participant Modal */}
-      {assignModalOpen && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
-          <form
-            onSubmit={handleSaveAssignment}
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <div>
-                <h3 className="text-lg font-black text-emerald-950">
-                  Allocate Transport
-                </h3>
-                <p className="text-xs text-gray-500">
-                  {assignForm.personName} ({assignForm.personRole})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAssignModalOpen(false)}
-                className="rounded-xl p-1.5 text-gray-400 hover:bg-gray-100"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Mode selector */}
-            <div className="grid grid-cols-2 gap-2">
-              {["train", "bus"].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => handleModeSwitchInModal(m)}
-                  className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-xs font-extrabold capitalize transition ${
-                    assignForm.mode === m
-                      ? "border-emerald-700 bg-emerald-800 text-white"
-                      : "border-gray-200 bg-gray-50 text-gray-700"
-                  }`}
-                >
-                  {m === "train" ? <TrainFront size={15} /> : <Bus size={15} />}
-                  <span>{m}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Optional quick pick from saved Units */}
-            {units.some((u) => u.mode === assignForm.mode) && (
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Select Saved {assignForm.mode === "train" ? "Train" : "Bus"}
-                </label>
-                <select
-                  value={assignForm.unitId}
-                  onChange={(e) => handleUnitSelectInModal(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-xs font-bold"
-                >
-                  <option value="">Custom / Manual Entry</option>
-                  {units
-                    .filter((u) => u.mode === assignForm.mode)
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name} ({u.number})
-                      </option>
-                    ))}
-                </select>
-              </div>
-            )}
-
-            {assignForm.mode === "train" ? (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Train Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assignForm.trainName}
-                      onChange={(e) =>
-                        setAssignForm((f) => ({ ...f, trainName: e.target.value }))
-                      }
-                      placeholder="e.g. Kerala Express"
-                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Train Number *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assignForm.trainNumber}
-                      onChange={(e) =>
-                        setAssignForm((f) => ({ ...f, trainNumber: e.target.value }))
-                      }
-                      placeholder="e.g. 12625"
-                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Coach Number *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assignForm.coachNumber}
-                      onChange={(e) =>
-                        setAssignForm((f) => ({ ...f, coachNumber: e.target.value }))
-                      }
-                      placeholder="e.g. B3 / S5"
-                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Seat Number *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assignForm.seatNo}
-                      onChange={(e) =>
-                        setAssignForm((f) => ({ ...f, seatNo: e.target.value }))
-                      }
-                      placeholder="e.g. 42 (LB)"
-                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                    />
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Bus Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assignForm.busName}
-                      onChange={(e) =>
-                        setAssignForm((f) => ({ ...f, busName: e.target.value }))
-                      }
-                      placeholder="e.g. Tourist Coach 1"
-                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">
-                      Bus Number *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assignForm.busNumber}
-                      onChange={(e) =>
-                        setAssignForm((f) => ({ ...f, busNumber: e.target.value }))
-                      }
-                      placeholder="e.g. KL-05-AB-2026"
-                      className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Seat Number <span className="text-gray-400 font-normal">(Optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={assignForm.seatNo}
-                    onChange={(e) =>
-                      setAssignForm((f) => ({ ...f, seatNo: e.target.value }))
-                    }
-                    placeholder="Leave blank for open bus seating"
-                    className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-xs font-semibold"
-                  />
-                </div>
-              </>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setAssignModalOpen(false)}
-                className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-xl bg-emerald-800 px-5 py-2 text-xs font-bold text-white disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Save Allocation"}
-              </button>
-            </div>
-          </form>
-        </div>
+      {/* Visual Seat Picker / Allocation Modal */}
+      {assignModalOpen && assignParticipant && (
+        <SeatPickerModal
+          key={`${assignParticipant.id}_${assignParticipant.assignment?.seat_id || "none"}`}
+          open={assignModalOpen}
+          participant={assignParticipant}
+          units={units}
+          coachesSchemaReady={coachesSchemaReady}
+          onClose={() => setAssignModalOpen(false)}
+          onSaved={() => loadOverview(true)}
+          onOpenCoachManager={(u) => setCoachManagerUnit(u)}
+        />
       )}
+
+      {/* Coach & Seat Manager Modal */}
+      <CoachManagerModal
+        unit={coachManagerUnit}
+        open={Boolean(coachManagerUnit)}
+        onClose={() => setCoachManagerUnit(null)}
+        onChanged={() => loadOverview(true)}
+      />
     </div>
   );
 }
