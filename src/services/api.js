@@ -603,11 +603,13 @@ export const api = {
   // Read-only Approved Students directory (for Coordinator & Admin)
   async getApprovedStudents() {
     if (isSupabaseConfigured && supabase) {
-      const runSelect = (includeAllergy, includeUsername) =>
+      const runSelect = (includeAllergy, includeUsername, includeCoordType) =>
         supabase
           .from('profiles')
           .select(
-            `id, ${includeUsername ? 'username, ' : ''}email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference${
+            `id, ${includeUsername ? 'username, ' : ''}email, full_name, role, ${
+              includeCoordType ? 'coordinator_type, ' : ''
+            }gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference${
               includeAllergy ? ', food_allergies' : ''
             }, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at`
           )
@@ -617,14 +619,19 @@ export const api = {
 
       let includeAllergy = true;
       let includeUsername = true;
-      let { data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername);
+      let includeCoordType = true;
+      let { data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername, includeCoordType);
       if (pErr && String(pErr.message || '').includes('food_allergies')) {
         includeAllergy = false;
-        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername));
+        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername, includeCoordType));
       }
       if (pErr && String(pErr.message || '').includes('username')) {
         includeUsername = false;
-        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername));
+        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername, includeCoordType));
+      }
+      if (pErr && String(pErr.message || '').includes('coordinator_type')) {
+        includeCoordType = false;
+        ({ data: profiles, error: pErr } = await runSelect(includeAllergy, includeUsername, includeCoordType));
       }
 
       if (!pErr && Array.isArray(profiles)) {

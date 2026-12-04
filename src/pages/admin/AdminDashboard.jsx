@@ -85,17 +85,19 @@ export default function AdminDashboard() {
     );
   };
 
-  const boysCount = students.filter(
-    (s) => (s.gender || "").toLowerCase() === "male"
-  ).length;
-  const girlsCount = students.filter(
-    (s) => (s.gender || "").toLowerCase() === "female"
-  ).length;
   const facultyCount = coordinators.filter(
     (c) => (c.coordinator_type || "faculty") === "faculty"
   ).length;
-  const studentLeadCount = coordinators.filter(
-    (c) => c.coordinator_type === "student"
+  const studentLeads = coordinators.filter(
+    (c) => String(c.coordinator_type || "").toLowerCase() === "student"
+  );
+  const studentLeadCount = studentLeads.length;
+  const studentRoster = [...students, ...studentLeads];
+  const boysCount = studentRoster.filter(
+    (s) => (s.gender || "").toLowerCase() === "male"
+  ).length;
+  const girlsCount = studentRoster.filter(
+    (s) => (s.gender || "").toLowerCase() === "female"
   ).length;
 
   const activeSessionsCount = sessions.filter(
@@ -183,7 +185,7 @@ export default function AdminDashboard() {
             </div>
           </div>
           <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
-            {loading ? "--" : students.length}
+            {loading ? "--" : studentRoster.length}
           </p>
           <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
             <span className="truncate font-semibold text-emerald-700">

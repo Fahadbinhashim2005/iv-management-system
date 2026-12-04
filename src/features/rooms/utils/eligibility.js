@@ -8,14 +8,17 @@ export function checkClientEligibility(profile, room, stay) {
     return { eligible: false, code: 'UNKNOWN', reason: 'Checking eligibility...' };
   }
 
-  const role = String(profile.role || 'student').toLowerCase();
+  const rawRole = String(profile.role || 'student').toLowerCase();
+  const coordType = String(profile.coordinator_type || 'faculty').toLowerCase();
+  const effectiveRole =
+    rawRole === 'coordinator' && coordType === 'student' ? 'student' : rawRole;
   const gender = profile.gender ? String(profile.gender).toLowerCase() : null;
   const allowedRoles = room.allowed_roles || [];
   const allowedGenders = room.allowed_genders || null;
 
   const roleOk =
-    allowedRoles.includes(role) ||
-    (role === 'coordinator' &&
+    allowedRoles.includes(effectiveRole) ||
+    (effectiveRole === 'coordinator' &&
       Boolean(stay?.coordinator_can_use_gender_rooms) &&
       ['girls', 'boys'].includes(room.type_key));
 
@@ -23,7 +26,10 @@ export function checkClientEligibility(profile, room, stay) {
     return {
       eligible: false,
       code: 'INELIGIBLE_ROLE',
-      reason: `Reserved for ${allowedRoles.join(' / ')} only.`,
+      reason:
+        rawRole === 'coordinator' && coordType === 'student' && room.type_key === 'staff'
+          ? 'Staff rooms are reserved for faculty coordinators only.'
+          : `Reserved for ${allowedRoles.join(' / ')} only.`,
     };
   }
 

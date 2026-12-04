@@ -100,14 +100,16 @@ export function mapRpcErrorStatus(code) {
 }
 
 export function checkEligibilityLocal(user, roomType, stay) {
-  const role = String(user?.role || 'student').toLowerCase();
+  const rawRole = String(user?.role || 'student').toLowerCase();
+  const coordType = String(user?.coordinator_type || 'faculty').toLowerCase();
+  const effectiveRole = rawRole === 'coordinator' && coordType === 'student' ? 'student' : rawRole;
   const gender = user?.gender ? String(user.gender).toLowerCase() : null;
   const allowedRoles = roomType?.allowed_roles || [];
   const allowedGenders = roomType?.allowed_genders || null;
 
   const roleOk =
-    allowedRoles.includes(role) ||
-    (role === 'coordinator' &&
+    allowedRoles.includes(effectiveRole) ||
+    (effectiveRole === 'coordinator' &&
       Boolean(stay?.coordinator_can_use_gender_rooms) &&
       ['girls', 'boys'].includes(roomType?.key));
 
@@ -115,7 +117,10 @@ export function checkEligibilityLocal(user, roomType, stay) {
     return {
       ok: false,
       code: 'INELIGIBLE_ROLE',
-      message: `This room type is not open to ${role}s.`,
+      message:
+        rawRole === 'coordinator' && coordType === 'student'
+          ? 'Staff rooms are reserved for faculty coordinators only.'
+          : `This room type is not open to ${effectiveRole}s.`,
     };
   }
 
@@ -192,17 +197,25 @@ export function createSupabaseRoomStore(getClient) {
       const sb = getClient(req);
       const actorId = await this.resolveActorUuid(req);
       if (!actorId) return null;
-      const { data, error } = await sb
+      let { data, error } = await sb
         .from('profiles')
-        .select('id, email, full_name, role, gender, phone, roll_no, approval_status, is_active')
+        .select('id, email, full_name, role, coordinator_type, gender, phone, roll_no, approval_status, is_active')
         .eq('id', actorId)
         .maybeSingle();
+      if (error && String(error.message || '').includes('coordinator_type')) {
+        ({ data, error } = await sb
+          .from('profiles')
+          .select('id, email, full_name, role, gender, phone, roll_no, approval_status, is_active')
+          .eq('id', actorId)
+          .maybeSingle());
+      }
       if (error) throw error;
       if (!data) return null;
       return {
         ...data,
         username: getProfileUsername(data),
         role: String(data.role || 'student').toLowerCase(),
+        coordinator_type: data.coordinator_type ? String(data.coordinator_type).toLowerCase() : 'faculty',
         gender: data.gender ? String(data.gender).toLowerCase() : null,
       };
     },
@@ -368,9 +381,14 @@ export function createSupabaseRoomStore(getClient) {
 
     async getHeadcounts(req) {
       const sb = getClient(req);
-      const { data: profiles, error } = await sb
+      let { data: profiles, error } = await sb
         .from('profiles')
-        .select('role, gender, approval_status, is_active');
+        .select('role, coordinator_type, gender, approval_status, is_active');
+      if (error && String(error.message || '').includes('coordinator_type')) {
+        ({ data: profiles, error } = await sb
+          .from('profiles')
+          .select('role, gender, approval_status, is_active'));
+      }
       if (error) throw error;
 
       const active = (profiles || []).filter(
@@ -389,8 +407,9 @@ export function createSupabaseRoomStore(getClient) {
 
       for (const p of active) {
         const r = String(p.role || 'student').toLowerCase();
+        const ct = String(p.coordinator_type || 'faculty').toLowerCase();
         const g = p.gender ? String(p.gender).toLowerCase() : null;
-        if (r === 'student') {
+        if (r === 'student' || (r === 'coordinator' && ct === 'student')) {
           counts.studentsTotal += 1;
           if (g === 'female') counts.studentsFemale += 1;
           else if (g === 'male') counts.studentsMale += 1;
@@ -457,14 +476,22 @@ export function createSupabaseRoomStore(getClient) {
 
     async getRoomOccupants(req, stayId, roomId) {
       const sb = getClient(req);
-      const { data, error } = await sb
-        .from('room_occupants')
-        .select(
-          'id, room_id, stay_id, user_id, assigned_by, created_at, profiles:user_id(id, full_name, email, role, gender, phone, roll_no, department)'
-        )
-        .eq('stay_id', stayId)
-        .eq('room_id', roomId)
-        .order('created_at', { ascending: true });
+      const runQuery = (includeCoordType) =>
+        sb
+          .from('room_occupants')
+          .select(
+            `id, room_id, stay_id, user_id, assigned_by, created_at, profiles:user_id(id, full_name, email, role, ${
+              includeCoordType ? 'coordinator_type, ' : ''
+            }gender, phone, roll_no, department)`
+          )
+          .eq('stay_id', stayId)
+          .eq('room_id', roomId)
+          .order('created_at', { ascending: true });
+
+      let { data, error } = await runQuery(true);
+      if (error && String(error.message || '').includes('coordinator_type')) {
+        ({ data, error } = await runQuery(false));
+      }
       if (error) throw error;
 
       return (data || []).map((row) => ({
@@ -475,6 +502,9 @@ export function createSupabaseRoomStore(getClient) {
         fullName: row.profiles?.full_name || 'User',
         username: getProfileUsername(row.profiles),
         role: String(row.profiles?.role || 'student').toLowerCase(),
+        coordinatorType: row.profiles?.coordinator_type
+          ? String(row.profiles.coordinator_type).toLowerCase()
+          : null,
         gender: row.profiles?.gender || null,
         phone: row.profiles?.phone || null,
         rollNo: row.profiles?.roll_no || null,
@@ -616,7 +646,7 @@ export function createSupabaseRoomStore(getClient) {
           // Verify existing occupants in rooms of this type remain eligible if rules tightened
           const { data: occRows } = await sb
             .from('room_occupants')
-            .select('rooms!inner(room_type_id), profiles:user_id(full_name, role, gender)')
+            .select('rooms!inner(room_type_id), profiles:user_id(full_name, role, coordinator_type, gender)')
             .eq('stay_id', stayId)
             .eq('rooms.room_type_id', target.id);
 
@@ -682,13 +712,22 @@ export function createSupabaseRoomStore(getClient) {
 
     async getUnallocated(req, stayId, { role, gender, q } = {}) {
       const sb = getClient(req);
-      const [profilesRes, occRes] = await Promise.all([
+      const runProfiles = (includeCoordType) =>
         sb
           .from('profiles')
-          .select('id, email, full_name, role, gender, phone, roll_no, department, batch, approval_status, is_active')
-          .order('full_name', { ascending: true }),
+          .select(
+            `id, email, full_name, role, ${includeCoordType ? 'coordinator_type, ' : ''}gender, phone, roll_no, department, batch, approval_status, is_active`
+          )
+          .order('full_name', { ascending: true });
+
+      const [profilesFirst, occRes] = await Promise.all([
+        runProfiles(true),
         sb.from('room_occupants').select('user_id').eq('stay_id', stayId),
       ]);
+      let profilesRes = profilesFirst;
+      if (profilesRes.error && String(profilesRes.error.message || '').includes('coordinator_type')) {
+        profilesRes = await runProfiles(false);
+      }
 
       if (profilesRes.error) throw profilesRes.error;
       if (occRes.error) throw occRes.error;
@@ -707,6 +746,7 @@ export function createSupabaseRoomStore(getClient) {
           username: getProfileUsername(p),
           fullName: p.full_name,
           role: String(p.role || 'student').toLowerCase(),
+          coordinatorType: p.coordinator_type ? String(p.coordinator_type).toLowerCase() : null,
           gender: p.gender ? String(p.gender).toLowerCase() : null,
           phone: p.phone || null,
           rollNo: p.roll_no || null,
@@ -957,13 +997,18 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
       const active = Array.from(profileMap.values()).filter(
         (p) => p.role === 'admin' || (p.approval_status === 'approved' && p.is_active !== false)
       );
+      const isStudentLike = (p) =>
+        p.role === 'student' ||
+        (p.role === 'coordinator' && String(p.coordinator_type || 'faculty').toLowerCase() === 'student');
+      const isFacultyCoord = (p) =>
+        p.role === 'coordinator' && String(p.coordinator_type || 'faculty').toLowerCase() !== 'student';
       return {
         totalActive: active.length,
-        studentsTotal: active.filter((p) => p.role === 'student').length,
-        studentsFemale: active.filter((p) => p.role === 'student' && p.gender === 'female').length,
-        studentsMale: active.filter((p) => p.role === 'student' && p.gender === 'male').length,
-        studentsOtherOrUnset: active.filter((p) => p.role === 'student' && p.gender !== 'female' && p.gender !== 'male').length,
-        coordinatorsTotal: active.filter((p) => p.role === 'coordinator').length,
+        studentsTotal: active.filter(isStudentLike).length,
+        studentsFemale: active.filter((p) => isStudentLike(p) && p.gender === 'female').length,
+        studentsMale: active.filter((p) => isStudentLike(p) && p.gender === 'male').length,
+        studentsOtherOrUnset: active.filter((p) => isStudentLike(p) && p.gender !== 'female' && p.gender !== 'male').length,
+        coordinatorsTotal: active.filter(isFacultyCoord).length,
         adminsTotal: active.filter((p) => p.role === 'admin').length,
       };
     },
@@ -1012,6 +1057,9 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
             fullName: p.full_name || 'User',
             username: getProfileUsername(p),
             role: p.role || 'student',
+            coordinatorType: p.coordinator_type
+              ? String(p.coordinator_type).toLowerCase()
+              : null,
             gender: p.gender || null,
             phone: p.phone || null,
             rollNo: p.roll_no || null,
@@ -1368,6 +1416,9 @@ export function createMemoryRoomStore({ profiles = [] } = {}) {
           username: getProfileUsername(p),
           fullName: p.full_name,
           role: p.role,
+          coordinatorType: p.coordinator_type
+            ? String(p.coordinator_type).toLowerCase()
+            : null,
           gender: p.gender || null,
           phone: p.phone || null,
           rollNo: p.roll_no || null,

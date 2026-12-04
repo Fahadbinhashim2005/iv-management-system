@@ -94,6 +94,10 @@ export default function CoordinatorRoomsPage() {
     !latestActiveRoom.is_locked &&
     checkClientEligibility(me?.profile, latestActiveRoom, grid?.stay).eligible;
 
+  const isStudentCoordinator =
+    String(me?.profile?.role || '').toLowerCase() === 'coordinator' &&
+    String(me?.profile?.coordinator_type || '').toLowerCase() === 'student';
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -106,7 +110,9 @@ export default function CoordinatorRoomsPage() {
             Accommodation &amp; Room Roster
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-gray-500">
-            Inspect occupants across all rooms, view unallocated participants, and select your own staff room.
+            {isStudentCoordinator
+              ? 'Inspect occupants across all rooms, view unallocated participants, and select your own boys/girls room.'
+              : 'Inspect occupants across all rooms, view unallocated participants, and select your own staff room.'}
           </p>
         </div>
 

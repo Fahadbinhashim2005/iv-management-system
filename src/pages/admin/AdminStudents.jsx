@@ -46,6 +46,7 @@ function generateRandomPassword(length = 12) {
 export default function AdminStudents() {
   const fileInputId = useId();
   const [activeTab, setActiveTab] = useState("requests"); // 'requests' | 'approved'
+  const [genderFilter, setGenderFilter] = useState("all"); // 'all' | 'male' | 'female' | 'unset'
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -94,13 +95,28 @@ export default function AdminStudents() {
     try {
       setLoading(true);
       setLoadError(null);
-      const [reqRes, usersRes] = await Promise.all([
+      const [reqRes, usersRes, coordRes] = await Promise.all([
         api.getAccessRequests("student"),
         api.getAdminUsers("student", "approved"),
+        api.getAdminUsers("coordinator", "approved").catch(() => ({ users: [] })),
       ]);
 
+      const regularStudents = usersRes?.users || [];
+      const studentCoords = (coordRes?.users || []).filter(
+        (c) => String(c.coordinator_type || "").toLowerCase() === "student"
+      );
+      const merged = [];
+      const seenIds = new Set();
+      for (const u of [...regularStudents, ...studentCoords]) {
+        if (u?.id && !seenIds.has(u.id)) {
+          seenIds.add(u.id);
+          merged.push(u);
+        }
+      }
+      merged.sort((a, b) => (a.full_name || "").localeCompare(b.full_name || ""));
+
       setPendingRequests(reqRes?.requests || []);
-      setApprovedStudents(usersRes?.users || []);
+      setApprovedStudents(merged);
     } catch (err) {
       console.warn("Failed to load student data:", err);
       setLoadError(err?.message || "Failed to load student roster from database.");
@@ -432,11 +448,24 @@ export default function AdminStudents() {
   const filteredApproved = approvedStudents.filter((a) => {
     const s = searchTerm.toLowerCase();
     const roll = a.roll_no || a.student_details?.roll_no || a.roll_number || "";
-    return (a.full_name || "").toLowerCase().includes(s) || getProfileUsername(a).includes(s) || roll.toLowerCase().includes(s);
+    const matchesSearch =
+      (a.full_name || "").toLowerCase().includes(s) ||
+      getProfileUsername(a).includes(s) ||
+      roll.toLowerCase().includes(s);
+    if (!matchesSearch) return false;
+    const g = (a.gender || "").toLowerCase();
+    if (genderFilter === "male") return g === "male";
+    if (genderFilter === "female") return g === "female";
+    if (genderFilter === "unset") return g !== "male" && g !== "female";
+    return true;
   });
 
   const boysCount = approvedStudents.filter((s) => (s.gender || "").toLowerCase() === "male").length;
   const girlsCount = approvedStudents.filter((s) => (s.gender || "").toLowerCase() === "female").length;
+  const unsetGenderCount = approvedStudents.filter((s) => {
+    const g = (s.gender || "").toLowerCase();
+    return g !== "male" && g !== "female";
+  }).length;
 
   const handleExportApprovedCsv = () => {
     if (filteredApproved.length === 0) {
@@ -523,7 +552,10 @@ export default function AdminStudents() {
       <div className="grid grid-cols-4 gap-2 sm:gap-3">
         <button
           type="button"
-          onClick={() => setActiveTab("approved")}
+          onClick={() => {
+            setActiveTab("approved");
+            setGenderFilter("all");
+          }}
           className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
         >
           <div className="flex items-center justify-between gap-1 text-gray-500">
@@ -536,7 +568,10 @@ export default function AdminStudents() {
 
         <button
           type="button"
-          onClick={() => setActiveTab("approved")}
+          onClick={() => {
+            setActiveTab("approved");
+            setGenderFilter("male");
+          }}
           className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
         >
           <div className="flex items-center justify-between gap-1 text-gray-500">
@@ -549,7 +584,10 @@ export default function AdminStudents() {
 
         <button
           type="button"
-          onClick={() => setActiveTab("approved")}
+          onClick={() => {
+            setActiveTab("approved");
+            setGenderFilter("female");
+          }}
           className="rounded-2xl bg-white p-2.5 sm:p-4 text-left shadow-xs ring-1 ring-gray-100 min-w-0 transition hover:ring-emerald-200"
         >
           <div className="flex items-center justify-between gap-1 text-gray-500">
@@ -622,17 +660,44 @@ export default function AdminStudents() {
         </button>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative w-full max-w-md">
-        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
-        <input
-          type="text"
-          placeholder="Search by student name, username, or roll..."
-          aria-label="Search students by name, username, or roll number"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-xs"
-        />
+      {/* Search & Gender Filters */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full max-w-md">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search by student name, username, or roll..."
+            aria-label="Search students by name, username, or roll number"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-xs text-gray-900 focus:border-emerald-600 focus:outline-none shadow-xs"
+          />
+        </div>
+
+        {activeTab === "approved" && (
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            {[
+              { id: "all", label: `All (${approvedStudents.length})` },
+              { id: "male", label: `Boys (${boysCount})` },
+              { id: "female", label: `Girls (${girlsCount})` },
+              ...(unsetGenderCount > 0 ? [{ id: "unset", label: `Unset (${unsetGenderCount})` }] : []),
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                aria-pressed={genderFilter === pill.id}
+                onClick={() => setGenderFilter(pill.id)}
+                className={`shrink-0 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  genderFilter === pill.id
+                    ? "bg-emerald-800 text-white shadow-xs"
+                    : "bg-white text-gray-700 ring-1 ring-gray-100 hover:bg-emerald-50"
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* TAB 1: PENDING REQUESTS QUEUE */}
@@ -713,7 +778,14 @@ export default function AdminStudents() {
                   <div key={student.id} className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate font-bold text-emerald-950 text-sm">{student.full_name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="truncate font-bold text-emerald-950 text-sm">{student.full_name}</p>
+                          {String(student.role || "").toLowerCase() === "coordinator" && (
+                            <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-amber-900">
+                              Student Coord
+                            </span>
+                          )}
+                        </div>
                         <p className="font-mono text-[11px] text-gray-500">{roll}</p>
                         <p className="mt-0.5 truncate text-xs text-gray-600 font-mono">@{getProfileUsername(student)}</p>
                         <p className="text-[11px] text-gray-400">
@@ -830,7 +902,14 @@ export default function AdminStudents() {
                     return (
                       <tr key={student.id} className="hover:bg-gray-50/60 transition">
                         <td className="px-5 py-4">
-                          <p className="font-bold text-emerald-950 text-sm">{student.full_name}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-bold text-emerald-950 text-sm">{student.full_name}</p>
+                            {String(student.role || "").toLowerCase() === "coordinator" && (
+                              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-amber-900">
+                                Student Coord
+                              </span>
+                            )}
+                          </div>
                           <p className="font-mono text-[11px] text-gray-500">{roll}</p>
                         </td>
 

@@ -537,4 +537,99 @@ describe('Room Allocation Module — Concurrency, Security & Acceptance Suite', 
       assert.equal(unalloc.json.data.unallocatedCount, 2); // Chief Admin + No Gender Student
     });
   });
+
+  it('10. Student coordinator gender rooms & faculty-only staff rooms', async () => {
+      const STUDENT_BOY_COORD = makeUuid('eeeeeeee-eeee-4eee-8eee', 2);
+      const STUDENT_GIRL_COORD = makeUuid('eeeeeeee-eeee-4eee-8eee', 3);
+      const FACULTY_COORD = makeUuid('dddddddd-dddd-4ddd-8ddd', 1);
+
+      const customProfiles = [
+        ...buildTestProfiles(),
+        {
+          id: STUDENT_BOY_COORD,
+          email: 'studboy@college.edu',
+          full_name: 'Boy Student Coord',
+          role: 'coordinator',
+          coordinator_type: 'student',
+          gender: 'male',
+          approval_status: 'approved',
+          is_active: true,
+        },
+        {
+          id: STUDENT_GIRL_COORD,
+          email: 'studgirl@college.edu',
+          full_name: 'Girl Student Coord',
+          role: 'coordinator',
+          coordinator_type: 'student',
+          gender: 'female',
+          approval_status: 'approved',
+          is_active: true,
+        },
+      ];
+
+      const customStore = createMemoryRoomStore({ profiles: customProfiles });
+      const customApp = createTestServer(customStore);
+
+      await withServer(customApp, async (call) => {
+        const stayRes = await call('POST', '/stays', ADMIN_ID, {
+          name: 'Coord Split Test Hotel',
+        });
+        assert.equal(stayRes.status, 201);
+        const stay = stayRes.json.data;
+        const boysType = stay.roomTypes.find((t) => t.key === 'boys');
+        const girlsType = stay.roomTypes.find((t) => t.key === 'girls');
+        const staffType = stay.roomTypes.find((t) => t.key === 'staff');
+
+        const genRes = await call('POST', `/stays/${stay.id}/layout/generate`, ADMIN_ID, {
+          mode: 'add',
+          rooms: [
+            { roomNo: 'B1', roomTypeId: boysType.id, capacity: 4 },
+            { roomNo: 'G1', roomTypeId: girlsType.id, capacity: 4 },
+            { roomNo: 'S1', roomTypeId: staffType.id, capacity: 4 },
+          ],
+        });
+        assert.equal(genRes.status, 200);
+        await call('PATCH', `/stays/${stay.id}`, ADMIN_ID, { selectionStatus: 'open' });
+        const gridRes = await call('GET', `/stays/${stay.id}/rooms`, ADMIN_ID);
+        const b1 = gridRes.json.data.rooms.find((r) => r.room_no === 'B1');
+        const g1 = gridRes.json.data.rooms.find((r) => r.room_no === 'G1');
+        const s1 = gridRes.json.data.rooms.find((r) => r.room_no === 'S1');
+
+        // Student coordinators are blocked from staff rooms and cross-gender rooms
+        const boyInStaff = await call('POST', `/stays/${stay.id}/rooms/${s1.id}/select`, STUDENT_BOY_COORD, {});
+        assert.equal(boyInStaff.status, 403);
+        assert.equal(boyInStaff.json.error.code, 'INELIGIBLE_ROLE');
+
+        const boyInGirl = await call('POST', `/stays/${stay.id}/rooms/${g1.id}/select`, STUDENT_BOY_COORD, {});
+        assert.equal(boyInGirl.status, 403);
+        assert.equal(boyInGirl.json.error.code, 'INELIGIBLE_GENDER');
+
+        const girlInBoy = await call('POST', `/stays/${stay.id}/rooms/${b1.id}/select`, STUDENT_GIRL_COORD, {});
+        assert.equal(girlInBoy.status, 403);
+        assert.equal(girlInBoy.json.error.code, 'INELIGIBLE_GENDER');
+
+        // Male student coordinator -> Boys room succeeds; Female student coordinator -> Girls room succeeds
+        const boyInBoy = await call('POST', `/stays/${stay.id}/rooms/${b1.id}/select`, STUDENT_BOY_COORD, {});
+        assert.equal(boyInBoy.status, 200);
+
+        const girlInGirl = await call('POST', `/stays/${stay.id}/rooms/${g1.id}/select`, STUDENT_GIRL_COORD, {});
+        assert.equal(girlInGirl.status, 200);
+
+        // Faculty coordinator -> Staff room succeeds; blocked from Boys room by default
+        const facInBoy = await call('POST', `/stays/${stay.id}/rooms/${b1.id}/select`, FACULTY_COORD, {});
+        assert.equal(facInBoy.status, 403);
+        assert.equal(facInBoy.json.error.code, 'INELIGIBLE_ROLE');
+
+        const facInStaff = await call('POST', `/stays/${stay.id}/rooms/${s1.id}/select`, FACULTY_COORD, {});
+        assert.equal(facInStaff.status, 200);
+
+        // Headcounts include student coordinators in Boys/Girls student totals, not faculty coordinator total
+        const detail = await call('GET', `/stays/${stay.id}`, ADMIN_ID);
+        assert.equal(detail.status, 200);
+        const hc = detail.json.data.headcounts;
+        assert.equal(hc.studentsMale, 31); // 30 boys + 1 male student coordinator
+        assert.equal(hc.studentsFemale, 26); // 25 girls + 1 female student coordinator
+        assert.equal(hc.coordinatorsTotal, 5); // 5 faculty coordinators only
+      });
+  });
 });

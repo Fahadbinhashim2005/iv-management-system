@@ -148,8 +148,18 @@ export default function UnallocatedPanel({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-extrabold text-emerald-950">{u.fullName}</span>
-                    <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase text-gray-700">
-                      {u.role}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        u.role === 'coordinator' && u.coordinatorType === 'student'
+                          ? 'bg-amber-100 text-amber-900'
+                          : 'bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {u.role === 'coordinator' && u.coordinatorType === 'student'
+                        ? 'Student Coord'
+                        : u.role === 'coordinator'
+                          ? 'Faculty Coord'
+                          : u.role}
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${

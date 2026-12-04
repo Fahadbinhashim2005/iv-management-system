@@ -105,16 +105,19 @@ export default function CoordinatorParticipants() {
 
   const isStudentRole = (s) => String(s.role || "student").toLowerCase() === "student";
   const isCoordinatorRole = (s) => String(s.role || "").toLowerCase() === "coordinator";
+  const isStudentCoord = (s) =>
+    isCoordinatorRole(s) && String(s.coordinator_type || "").toLowerCase() === "student";
+  const isStudentOrLead = (s) => isStudentRole(s) || isStudentCoord(s);
 
-  const studentsOnly = students.filter(isStudentRole);
+  const studentsAndLeads = students.filter(isStudentOrLead);
   const coordinatorsOnly = students.filter(isCoordinatorRole);
 
   const counts = {
     all: students.length,
-    totalStudents: studentsOnly.length,
-    activeStudents: studentsOnly.filter((s) => s.is_active !== false).length,
-    boys: studentsOnly.filter((s) => (s.gender || "").toLowerCase() === "male").length,
-    girls: studentsOnly.filter((s) => (s.gender || "").toLowerCase() === "female").length,
+    totalStudents: studentsAndLeads.length,
+    activeStudents: studentsAndLeads.filter((s) => s.is_active !== false).length,
+    boys: studentsAndLeads.filter((s) => (s.gender || "").toLowerCase() === "male").length,
+    girls: studentsAndLeads.filter((s) => (s.gender || "").toLowerCase() === "female").length,
     coordinators: coordinatorsOnly.length,
     medicalNotes: students.filter(
       (s) => Boolean(s.medical_notes && s.medical_notes.trim())
@@ -145,10 +148,10 @@ export default function CoordinatorParticipants() {
     if (!matchesSearch) return false;
 
     if (filterMode === "boys") {
-      return isStudentRole(s) && (s.gender || "").toLowerCase() === "male";
+      return isStudentOrLead(s) && (s.gender || "").toLowerCase() === "male";
     }
     if (filterMode === "girls") {
-      return isStudentRole(s) && (s.gender || "").toLowerCase() === "female";
+      return isStudentOrLead(s) && (s.gender || "").toLowerCase() === "female";
     }
     if (filterMode === "coordinators") {
       return isCoordinatorRole(s);
@@ -470,8 +473,14 @@ export default function CoordinatorParticipants() {
                             {s.full_name || "Student"}
                           </p>
                           {isCoordinatorRole(s) && (
-                            <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-amber-900">
-                              Coordinator
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                                isStudentCoord(s)
+                                  ? "bg-amber-100 text-amber-900"
+                                  : "bg-blue-50 text-blue-900"
+                              }`}
+                            >
+                              {isStudentCoord(s) ? "Student Coord" : "Faculty Coord"}
                             </span>
                           )}
                         </div>
@@ -595,8 +604,14 @@ export default function CoordinatorParticipants() {
                                   {s.full_name || "Student"}
                                 </p>
                                 {isCoordinatorRole(s) && (
-                                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-amber-900">
-                                    Coordinator
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold uppercase ${
+                                      isStudentCoord(s)
+                                        ? "bg-amber-100 text-amber-900"
+                                        : "bg-blue-50 text-blue-900"
+                                    }`}
+                                  >
+                                    {isStudentCoord(s) ? "Student Coord" : "Faculty Coord"}
                                   </span>
                                 )}
                                 {!isActive && (

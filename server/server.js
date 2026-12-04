@@ -779,24 +779,28 @@ export function createApp({ env = process.env } = {}) {
         return res.status(503).json({ error: 'Database client unavailable.' });
       }
 
-      let { data: profiles, error: pErr } = await sb
-        .from('profiles')
-        .select(
-          'id, username, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at'
-        )
-        .in('role', ['student', 'coordinator'])
-        .eq('approval_status', 'approved')
-        .order('full_name', { ascending: true });
-
-      if (pErr && String(pErr.message || '').includes('username')) {
-        ({ data: profiles, error: pErr } = await sb
+      const runSelect = (includeUsername, includeCoordType) =>
+        sb
           .from('profiles')
           .select(
-            'id, email, full_name, role, gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at'
+            `id, ${includeUsername ? 'username, ' : ''}email, full_name, role, ${
+              includeCoordType ? 'coordinator_type, ' : ''
+            }gender, phone, roll_no, department, batch, semester, is_active, approval_status, guardian_name, guardian_relation, emergency_phone, blood_group, medical_notes, dietary_preference, consent_given, consent_at, avatar_type, avatar_url, avatar_style, avatar_seed, created_at`
           )
           .in('role', ['student', 'coordinator'])
           .eq('approval_status', 'approved')
-          .order('full_name', { ascending: true }));
+          .order('full_name', { ascending: true });
+
+      let includeUsername = true;
+      let includeCoordType = true;
+      let { data: profiles, error: pErr } = await runSelect(includeUsername, includeCoordType);
+      if (pErr && String(pErr.message || '').includes('username')) {
+        includeUsername = false;
+        ({ data: profiles, error: pErr } = await runSelect(includeUsername, includeCoordType));
+      }
+      if (pErr && String(pErr.message || '').includes('coordinator_type')) {
+        includeCoordType = false;
+        ({ data: profiles, error: pErr } = await runSelect(includeUsername, includeCoordType));
       }
 
       if (pErr) {

@@ -83,27 +83,30 @@ export default function CoordinatorDashboard() {
     tripConfig.trip.endDate
   );
 
-  const studentsOnly = people.filter(
-    (p) => String(p.role || "student").toLowerCase() === "student"
+  const isStudentCoord = (p) =>
+    String(p.role || "").toLowerCase() === "coordinator" &&
+    String(p.coordinator_type || "").toLowerCase() === "student";
+  const studentsAndLeads = people.filter(
+    (p) => String(p.role || "student").toLowerCase() === "student" || isStudentCoord(p)
   );
-  const coordinatorsOnly = people.filter(
-    (p) => String(p.role || "").toLowerCase() === "coordinator"
+  const facultyOnly = people.filter(
+    (p) => String(p.role || "").toLowerCase() === "coordinator" && !isStudentCoord(p)
   );
 
-  const boysCount = studentsOnly.filter(
+  const boysCount = studentsAndLeads.filter(
     (s) => (s.gender || "").toLowerCase() === "male"
   ).length;
-  const girlsCount = studentsOnly.filter(
+  const girlsCount = studentsAndLeads.filter(
     (s) => (s.gender || "").toLowerCase() === "female"
   ).length;
 
-  const readyStudentsCount = studentsOnly.filter(
+  const readyStudentsCount = studentsAndLeads.filter(
     (s) => Boolean(s.guardian_name && s.emergency_phone && s.consent_given && s.gender)
   ).length;
 
   const showLiveAttendanceCard = hasActive;
   const showProfileReadinessCard =
-    !loading && studentsOnly.length > 0 && readyStudentsCount < studentsOnly.length;
+    !loading && studentsAndLeads.length > 0 && readyStudentsCount < studentsAndLeads.length;
 
   const visibleKpiCount =
     2 + (showLiveAttendanceCard ? 1 : 0) + (showProfileReadinessCard ? 1 : 0);
@@ -220,7 +223,7 @@ export default function CoordinatorDashboard() {
             </div>
           </div>
           <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
-            {loading ? "--" : studentsOnly.length}
+            {loading ? "--" : studentsAndLeads.length}
           </p>
           <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
             <span className="truncate font-semibold text-emerald-700">
@@ -248,7 +251,7 @@ export default function CoordinatorDashboard() {
             </div>
           </div>
           <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
-            {loading ? "--" : coordinatorsOnly.length}
+            {loading ? "--" : facultyOnly.length}
           </p>
           <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
             <span className="truncate">
@@ -307,7 +310,7 @@ export default function CoordinatorDashboard() {
               </div>
             </div>
             <p className="mt-2 sm:mt-3 text-xl sm:text-3xl font-black text-emerald-950">
-              {readyStudentsCount}/{studentsOnly.length}
+              {readyStudentsCount}/{studentsAndLeads.length}
             </p>
             <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-1 text-[10px] sm:text-xs text-gray-500">
               <span className="truncate">
