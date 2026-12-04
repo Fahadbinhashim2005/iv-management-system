@@ -1,9 +1,11 @@
 import { Check, Clock, X as XIcon } from "lucide-react";
-import { format12h } from "../lib/time";
+import { format12h, formatShortDate } from "../lib/time";
+import { getMediaUrls } from "../api/itineraryApi";
 import StopCard from "./StopCard";
 
 export default function Timeline({
   day,
+  coverImagePath = "",
   stops = [],
   doneCount = 0,
   totalCount = 0,
@@ -15,11 +17,19 @@ export default function Timeline({
   busOverlayProps = null,
 }) {
   const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const dayPhotoPath =
+    day?.hero_image_path && day.hero_image_path !== coverImagePath
+      ? day.hero_image_path
+      : "";
+  const { heroUrl: dayHeroUrl, thumbUrl: dayThumbUrl } = dayPhotoPath
+    ? getMediaUrls(dayPhotoPath)
+    : { heroUrl: "", thumbUrl: "" };
+  const dateLabel = formatShortDate(day?.date);
 
   return (
     <div className="mx-auto max-w-3xl px-4 pb-24 lg:pb-10 pt-4 sm:px-6">
       {/* Day Header & Progress Bar */}
-      <div className="mb-6 space-y-2">
+      <div className="mb-5 space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-3xl sm:text-4xl tracking-wide text-[#065F46] uppercase">
             DAY {day?.day_number}{" "}
@@ -30,6 +40,10 @@ export default function Timeline({
           </span>
         </div>
 
+        {day?.subtitle && (
+          <p className="text-xs sm:text-sm font-medium text-gray-600">{day.subtitle}</p>
+        )}
+
         <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
           <div
             className="h-full rounded-full bg-[#065F46] transition-all duration-500"
@@ -37,6 +51,33 @@ export default function Timeline({
           />
         </div>
       </div>
+
+      {/* Day Highlight Photo (revealed on scroll / day switch, clean with zero overlapping text) */}
+      {dayHeroUrl && (
+        <div className="mb-6 overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-xs">
+          <img
+            src={dayHeroUrl}
+            srcSet={
+              dayThumbUrl && dayThumbUrl !== dayHeroUrl
+                ? `${dayThumbUrl} 480w, ${dayHeroUrl} 1600w`
+                : undefined
+            }
+            sizes="(max-width: 768px) 100vw, 768px"
+            alt={day?.hero_alt || day?.title || `Day ${day?.day_number}`}
+            loading="lazy"
+            className="block max-h-64 w-full object-cover"
+            style={{
+              objectPosition: `${day?.focal_x ?? 50}% ${day?.focal_y ?? 50}%`,
+            }}
+          />
+          {(dateLabel || day?.title) && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 text-[11px] font-bold text-gray-600 bg-gray-50/70">
+              <span className="text-emerald-950">{day?.title}</span>
+              {dateLabel && <span>{dateLabel}</span>}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Empty Day State */}
       {stops.length === 0 ? (

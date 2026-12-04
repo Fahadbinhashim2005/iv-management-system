@@ -492,7 +492,7 @@ export default function AdminItineraryEditor() {
         <ImageUploader
           itineraryId={itinerary.id}
           scope="cover"
-          label="Fallback Trip Cover Photo"
+          label="Main Itinerary Poster / Cover Photo"
           valuePath={metaForm.cover_image_path}
           altValue={metaForm.cover_alt}
           onAltChange={(val) => setMetaForm((prev) => ({ ...prev, cover_alt: val }))}

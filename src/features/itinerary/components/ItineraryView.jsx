@@ -1,10 +1,9 @@
 import "@fontsource/bebas-neue/400.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Calendar, RefreshCw, WifiOff } from "lucide-react";
+import { Briefcase, Calendar, Radio, RefreshCw, WifiOff } from "lucide-react";
 import { TRIP_TZ } from "../../../config/tripConfig";
 import { deriveDayStopsStatus } from "../lib/status";
-import { getDayState, getNowInTripTz } from "../lib/time";
+import { format12h, getDayState, getNowInTripTz } from "../lib/time";
 import HeroStage from "./HeroStage";
 import DaySlider from "./DaySlider";
 import Timeline from "./Timeline";
@@ -53,16 +52,13 @@ export default function ItineraryView({
   topSlot = null,
   topRightAction = null,
   emptyMessage = "Itinerary not published yet.",
-  showBackButton = true,
   previewFrame = false,
 }) {
-  const navigate = useNavigate();
   const days = useMemo(() => itinerary?.days || [], [itinerary]);
 
   const [selectedDayIndex, setSelectedDayIndex] = useState(() =>
     findDefaultDayIndex(days, TRIP_TZ)
   );
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [reducedMotion, setReducedMotion] = useState(() =>
     typeof window !== "undefined"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -91,25 +87,6 @@ export default function ItineraryView({
     return () => clearTimeout(t);
   }, [itinerary?.id, days]);
 
-  // Split-on-scroll controller (0..1 via rAF)
-  useEffect(() => {
-    if (reducedMotion || previewFrame) return;
-    let rafId = null;
-    const handleScroll = () => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        const p = Math.max(0, Math.min(1, window.scrollY / 240));
-        setScrollProgress(p);
-      });
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [reducedMotion, previewFrame]);
-
   const safeDayIndex = Math.min(selectedDayIndex, Math.max(0, days.length - 1));
   const currentDay = days[safeDayIndex] || null;
 
@@ -137,12 +114,11 @@ export default function ItineraryView({
     derived.stops.find((s) => s.derivedStatus === "upcoming") ||
     null;
 
-  const scrollToSheet = () => {
-    sheetRef.current?.scrollIntoView({
-      behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
-    });
-  };
+  const nextStopTime = nextStop
+    ? nextStop.time_tbc
+      ? "Time TBC"
+      : format12h(nextStop.start_time)
+    : "";
 
   const handleTouchStart = (e) => {
     touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
@@ -248,46 +224,72 @@ export default function ItineraryView({
         </div>
       )}
 
-      {/* Optional top slot (e.g. Coordinator Share Bus Location card) */}
+      {/* Optional top slot */}
       {topSlot && <div className="bg-[#03231b] px-3 py-2.5 sm:px-6">{topSlot}</div>}
 
-      {/* Page 1 & 2: Hero Stage */}
-      <HeroStage
-        itinerary={itinerary}
-        day={currentDay}
-        isToday={isToday}
-        nextStop={nextStop}
-        busLiveStatus={busStatus}
-        hasBusRow={Boolean(busLocation)}
-        isRealtimeLive={isLive}
-        scrollProgress={scrollProgress}
-        reducedMotion={reducedMotion}
-        topRightAction={topRightAction}
-        onBack={showBackButton ? () => navigate(-1) : null}
-        onViewPlan={scrollToSheet}
-      />
+      {/* Clean Main Poster Homepage (Zero overlays on the poster photo) */}
+      <HeroStage itinerary={itinerary} />
 
-      {/* White Sliding Sheet */}
+      {/* White Itinerary Sheet revealed below the poster */}
       <div
         ref={sheetRef}
         data-no-swipe="true"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className={`relative z-20 -mt-5 rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(0,0,0,0.14)] ${
+        className={`relative z-20 bg-white shadow-[0_-6px_24px_rgba(0,0,0,0.08)] ${
           previewFrame ? "scroll-mt-0" : "scroll-mt-16 lg:scroll-mt-0"
         }`}
       >
+        {/* Clean Trip Header & Live Status Strip (below poster, never overlapping it) */}
+        <div className="border-b border-gray-100 bg-emerald-50/40 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#065F46] text-white">
+                <Briefcase size={16} />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-xs sm:text-sm font-extrabold text-emerald-950">
+                  {itinerary.title}
+                </p>
+                {itinerary.subtitle && (
+                  <p className="truncate text-[11px] text-gray-600">{itinerary.subtitle}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(busStatus === "live" || busStatus === "stale" || isLive) && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-extrabold text-emerald-900">
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      busStatus === "stale"
+                        ? "bg-gray-400"
+                        : "bg-[#10B981] motion-safe:animate-pulse"
+                    }`}
+                  />
+                  <Radio size={11} className="text-[#065F46]" />
+                  <span>{busStatus === "stale" ? "Bus Stale" : "Live"}</span>
+                </span>
+              )}
+              {topRightAction}
+            </div>
+          </div>
+
+          {nextStop && (
+            <div className="mx-auto mt-2 max-w-3xl rounded-xl border border-emerald-200/80 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-700">
+              <span className="font-extrabold text-[#065F46]">Next stop: </span>
+              <span className="font-bold text-gray-900">{nextStop.title}</span>
+              {nextStopTime ? <span className="text-gray-500"> • {nextStopTime}</span> : null}
+            </div>
+          )}
+        </div>
+
         {/* Sticky Day Slider (pins cleanly below h-16 mobile header on < lg) */}
         <div
-          className={`sticky z-30 rounded-t-[28px] border-b border-gray-100 bg-white/95 pt-3 backdrop-blur-md ${
+          className={`sticky z-30 border-b border-gray-100 bg-white/95 pt-1 backdrop-blur-md ${
             previewFrame ? "top-0" : "top-16 lg:top-0"
           }`}
         >
-          {itinerary?.title && (
-            <p className="px-4 text-[10px] font-extrabold uppercase tracking-widest text-[#065F46]">
-              {itinerary.title}
-            </p>
-          )}
           <DaySlider
             days={days}
             selectedIndex={safeDayIndex}
@@ -296,9 +298,10 @@ export default function ItineraryView({
           />
         </div>
 
-        {/* Timeline */}
+        {/* Timeline + Day Photo */}
         <Timeline
           day={currentDay}
+          coverImagePath={itinerary?.cover_image_path || itinerary?.days?.[0]?.hero_image_path || ""}
           stops={derived.stops}
           doneCount={derived.doneCount}
           totalCount={derived.totalCount}
